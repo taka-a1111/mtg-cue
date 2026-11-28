@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-13a -->
+<!-- BUILD_TAG: 2026-11-28a -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.42 / 会議カンペ（スマホ＝マイク / PC＝タブ音声＋マイク）Deepgram + Claude -->
+<!-- mtg_cue ver1.43 / 会議カンペ（台本モード＋任意の文字起こし）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -208,6 +208,24 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
 #callSheet .csec .body{padding:12px 14px;font-size:17px;line-height:1.85;white-space:pre-wrap;word-break:break-word}
 #callSheet .caseline{font-size:14px;color:var(--muted);margin-bottom:12px}
 #callSheet .btns{position:sticky;bottom:0;background:var(--bg);padding:10px 0 0}
+/* ver1.43 台本モード */
+.askrow{display:flex;gap:8px}
+.askrow input{flex:1;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:calc(16px*var(--k))}
+.askrow button{padding:12px 16px;font-weight:700;background:#2c4e7d;white-space:nowrap}
+ul.chk{list-style:none;display:flex;flex-direction:column;gap:6px}
+ul.chk label{display:flex;gap:10px;align-items:flex-start;font-size:calc(16px*var(--k));line-height:1.55;padding:8px 10px;border-radius:10px;background:var(--panel2);cursor:pointer}
+ul.chk input{width:20px;height:20px;margin-top:3px;flex:none;accent-color:#2f6f4f}
+ul.chk label.done{opacity:.5;text-decoration:line-through}
+.chkcount{margin-left:8px;font-size:12px;color:var(--muted)}
+.qa .filter{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:14px;margin-bottom:8px}
+.qa details,.memosec details{background:var(--panel2);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.qa summary,.memosec summary{cursor:pointer;list-style:none;padding:10px 12px;font-size:calc(16px*var(--k));font-weight:700;line-height:1.5}
+.qa summary::-webkit-details-marker,.memosec summary::-webkit-details-marker{display:none}
+.qa .a,.memosec .b{padding:0 12px 12px;font-size:calc(16px*var(--k));line-height:1.75;white-space:pre-wrap;word-break:break-word}
+.memosec details.warn>summary{background:#5b2320;color:#ffd9d4}
+.recbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;margin-bottom:14px}
+.recbox>summary{cursor:pointer;padding:12px 0;font-size:15px;font-weight:700}
+body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.scriptmode #latestCard,body.scriptmode #keyCard,body.scriptmode #moneyCard,body.scriptmode #sumCard,body.scriptmode .logcard,body.scriptmode .card.mobile-only,body.scriptmode #btnDeep{display:none!important}
 .foot{font-size:11px;color:var(--muted);margin-top:24px;text-align:center}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#000c;color:#fff;
   padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:20;max-width:90%}
@@ -217,7 +235,7 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
 
 <div class="top">
   <div class="strow"><div class="dot" id="dot"></div>
-  <div class="st" id="status">停止中。右下の開始で聞き取りを始めます。</div>
+  <div class="st" id="status">停止中。下の「開始」で会議を始めます。</div>
   <div class="time" id="clock">00:00</div></div>
   <select id="topCase" class="topsel" title="案件（前提メモ）"><option value="">案件なし</option></select>
   <button class="gear hist" id="btnCall" aria-label="通話モード">通話</button><button class="gear hist" id="btnInstall" aria-label="インストール">インストール</button>
@@ -246,6 +264,11 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
       <ul class="pts" id="alerts"></ul>
     </div>
 
+    <div class="card" id="askCard">
+      <h2>相手の質問に答える</h2>
+      <div class="askrow"><input id="askQ" placeholder="相手の質問を一言で（例：WAFって何ですか）" enterkeyhint="send" autocomplete="off"><button id="btnAsk">答えを出す</button></div>
+    </div>
+
     <div class="card expert" id="expertCard" style="display:none">
       <h2>専門の質問への答え<span class="ex-conf" id="exConf"></span></h2>
       <div class="ex-topic" id="exTopic"></div>
@@ -259,6 +282,22 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
     <div class="card deep" id="deepCard" style="display:none">
       <h2>深掘り回答案</h2>
       <ul class="pts" id="deep"></ul>
+    </div>
+
+    <div class="card" id="checkCard" style="display:none">
+      <h2>確認したいこと<span class="chkcount" id="chkCount"></span></h2>
+      <ul class="chk" id="chkList"></ul>
+    </div>
+
+    <div class="card qa" id="qaCard" style="display:none">
+      <h2>想定問答</h2>
+      <input class="filter" id="qaFilter" placeholder="キーワードで絞り込む" autocomplete="off">
+      <div id="qaList"></div>
+    </div>
+
+    <div class="card memosec" id="memoCard" style="display:none">
+      <h2>前提メモ</h2>
+      <div id="memoSecs"></div>
     </div>
 
     <div class="card" id="latestCard">
@@ -302,7 +341,7 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
   <button class="go" id="btnGo">開始</button>
   <button class="pausebtn" id="btnPause" style="display:none">一時停止</button>
   <button class="deepbtn" id="btnDeep" disabled>深掘り</button>
-  <button class="minbtn" id="btnMin" disabled>議事録</button>
+  <button class="minbtn" id="btnMin">議事録</button>
 </div>
 
 <!-- 設定 -->
@@ -311,9 +350,12 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
   <div class="f"><label>音声の取り方</label>
     <div class="seg" id="modeSeg">
       <button data-v="phone">スマホ：マイクで拾う</button>
-      <button data-v="pc">PC：タブ音声＋マイク</button>
+      <button data-v="pc">PC：共有の音声で拾う</button>
     </div>
     <small id="modeHint"></small></div>
+  <div class="f"><label>会議中の使い方</label>
+    <div class="seg" id="listenSeg"><button data-v="off">台本だけ（文字起こししない）</button><button data-v="on">文字起こしもする（自動カンペ）</button></div>
+    <small>台本だけ：確認したいこと・想定問答・前提メモを見ながら話し、質問欄で答えを出します。記録はGoogleレコーダーで取り、会議の後に文字起こしを議事録の画面に貼ります。文字起こしもする：相手の声を聞き取り、カンペを自動で出します。</small></div>
   <div class="f"><label>カンペの文字の大きさ</label>
     <div class="seg" id="fsSeg"><button data-v="std">標準</button><button data-v="lg">大</button><button data-v="xl">特大</button></div>
     <small>押すとすぐ変わります。この端末にだけ保存されます。</small></div>
@@ -328,7 +370,7 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
     <div class="f"><label>Deepgramモデル</label>
       <select id="dgModel"><option value="nova-3|multi">nova-3 / multi</option><option value="nova-2|ja">nova-2 / ja</option></select>
       <small>日本語が崩れるときは nova-2 / ja に切り替え</small></div>
-    <div class="f"><label>用語リスト（カンマ区切り）</label><input id="keyterms" placeholder="例: 柔整ガイド, ジーニー, SWELL"><small>人名・会社名・専門用語。Deepgram(nova-3)はkeyterm、OpenAIはヒント文として渡す</small></div>
+    <div class="f"><label>用語リスト（カンマ区切り）</label><textarea id="keyterms" style="min-height:80px" placeholder="例: 柔整ガイド, ジーニー, SWELL（改行区切りでも可）"></textarea><small>人名・会社名・専門用語。Deepgram(nova-3)はkeytermとして渡す。OpenAIには渡さない（無音から用語だけの行を作るため）</small></div>
   </div>
   <div class="row">
     <div class="f"><label>カンペを出す間（相手が黙ってから秒）</label><input id="pause" type="number" value="1.5" min="0.5" max="6" step="0.5"></div>
@@ -378,7 +420,7 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.42 / BUILD_TAG 2026-11-13a</div>
+  <div class="foot">mtg_cue ver1.43 / BUILD_TAG 2026-11-28a</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -400,7 +442,12 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
 <!-- 議事録 -->
 <div class="sheet" id="minSheet"><div class="in">
   <h1>議事録</h1>
-  <div class="f"><textarea id="minText" style="min-height:60vh"></textarea></div>
+  <details class="recbox" id="recBox"><summary>Googleレコーダーの文字起こしから作る</summary>
+    <div class="f"><textarea id="recText" placeholder="レコーダーの文字起こしを全部コピーして、ここに貼ってください"></textarea>
+      <small>貼って下のボタンを押すと、この文字起こしと前提メモから議事録を作ります。PCでは、できた議事録を自動でファイルに保存します。</small></div>
+    <button class="save" id="btnRecMake" style="width:100%;padding:14px;font-size:16px;font-weight:700;margin-bottom:14px;background:#2f6f4f">この文字起こしで議事録を作る</button>
+  </details>
+  <div class="f"><textarea id="minText" style="min-height:60vh" placeholder="ここに議事録が出ます"></textarea></div>
   <div class="btns"><button id="btnMinClose">閉じる</button><button id="btnMinDl">ファイルに保存</button><button class="save" id="btnMinCopy">コピー</button></div>
 </div></div>
 
@@ -411,10 +458,16 @@ ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height
   <button id="askCont">前回の会議の続きから再開<small>同じ会議を途中で止めた場合だけ選んでください</small></button>
   <button class="ghost" id="askCancel">やめる</button>
 </div></div>
+<div class="askwrap" id="askStop"><div class="askbox">
+  <h2>会議は終わりましたか？</h2>
+  <p id="asInfo"></p>
+  <button class="primary" id="asStop">停止して議事録の画面を開く</button>
+  <button id="asCont">まだ続ける</button>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-13a");
+console.log("BUILD_TAG: 2026-11-28a");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -430,8 +483,8 @@ const S={
     $("dgKey").value=s.dgKey||""; $("oaKey").value=s.oaKey||""; $("aKey").value=s.aKey||""; setStt(s.stt||"deepgram"); $("dgModel").value=s.dgModel||"nova-3|multi";
     $("keyterms").value=s.keyterms||"";$("gasUrl").value=s.gasUrl||"";$("gasToken").value=s.gasToken||"";$("jevKey").value=s.jevKey||"";$("jevRelay").value=s.jevRelay||"/api/jev";$("jevBase").value=s.jevBase||"";$("jevTh").value=(s.jevTh??2);$("thVal").textContent=(s.jevTh??2);setJev(s.jev||"off");setAuto(s.autoCase||"off");setChat(s.chatSkip||"off");setExp(s.expert||"on");renderCases(s.cases||[]); $("pause").value=s.pause||1.5; $("interval").value=s.interval||60;
     $("mFast").value=s.mFast||"claude-haiku-4-5-20251001"; $("mSmart").value=s.mSmart||"claude-sonnet-5";
-    $("memo").value=s.memo||DEFAULT_MEMO; setMode(s.mode||(hasDisplayAudio()?"pc":"phone")); return {...s,expert:curExp,mode:curMode,stt:curStt,jev:curJev,autoCase:curAuto,chatSkip:curChat,cases:caseList};},
-  save(){const s={mode:curMode,stt:curStt,oaKey:$("oaKey").value.trim(),dgKey:$("dgKey").value.trim(),aKey:$("aKey").value.trim(),dgModel:$("dgModel").value,
+    $("memo").value=s.memo||DEFAULT_MEMO; setMode(s.mode||(hasDisplayAudio()?"pc":"phone")); setListen(s.listen||"off"); return {...s,listen:curListen,expert:curExp,mode:curMode,stt:curStt,jev:curJev,autoCase:curAuto,chatSkip:curChat,cases:caseList};},
+  save(){const s={mode:curMode,listen:curListen,stt:curStt,oaKey:$("oaKey").value.trim(),dgKey:$("dgKey").value.trim(),aKey:$("aKey").value.trim(),dgModel:$("dgModel").value,
     keyterms:$("keyterms").value.trim(),gasUrl:$("gasUrl").value.trim(),gasToken:$("gasToken").value.trim(),jev:curJev,autoCase:curAuto,chatSkip:curChat,expert:curExp,cases:caseList,caseKey:$("caseSel").value,jevKey:$("jevKey").value.trim(),jevRelay:$("jevRelay").value.trim()||"/api/jev",jevBase:$("jevBase").value.trim(),jevTh:+$("jevTh").value,pause:+$("pause").value||2,interval:+$("interval").value||60,
     mFast:$("mFast").value.trim(),mSmart:$("mSmart").value.trim(),memo:$("memo").value};
     localStorage.setItem("mc_settings",JSON.stringify(s)); return s;}
@@ -460,6 +513,10 @@ $("autoSeg").onclick=e=>{const b=e.target.closest("button");if(b)setAuto(b.datas
 let curChat="off";                                          // ver1.31 雑談スキップ
 function setChat(v){curChat=v;[...$("chatSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===v))}
 $("chatSeg").onclick=e=>{const b=e.target.closest("button");if(b)setChat(b.dataset.v)};
+let curListen="off",layoutReady=false;                      // ver1.43 会議中の使い方（off＝台本だけ）
+function setListen(v){curListen=v==="on"?"on":"off";[...$("listenSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===curListen));
+  document.body.classList.toggle("scriptmode",curListen!=="on");if(layoutReady)placeCards()}
+$("listenSeg").onclick=e=>{const b=e.target.closest("button");if(b)setListen(b.dataset.v)};
 let curExp="on";                                           // ver1.33 専門の質問への答え
 function setExp(v){curExp=v;[...$("expSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===v))}
 $("expSeg").onclick=e=>{const b=e.target.closest("button");if(b)setExp(b.dataset.v)};
@@ -529,6 +586,7 @@ function applyCase(c,how){
   $("memo").value=c.memo||"";$("keyterms").value=c.keyterms||"";loadedMemo=$("memo").value;
   $("caseSel").value=c.key;$("topCase").value=c.key;$("topCase").classList.toggle("auto",!!how&&how!=="手動");cfg=S.save();
   $("caseHint").textContent=`読み込み済み：${c.name||c.key}${how?"（"+how+"）":""}`;
+  renderScript();
   if(running)warmCache();                                    // 会議中に案件を切り替えたら、新しい前提メモを読み込み直す
   return true;
 }
@@ -571,6 +629,74 @@ async function syncCaseMemo(how,opt){
   memoUpdatedToast(c);logd("memo sync",how,c.key,d);
   return "updated";
 }
+/* ---- ver1.43 台本モード：前提メモから確認したいこと・想定問答・その他を出す ---- */
+function memoSections(memo){
+  const parts=[];const re=/【([^】]+)】/g;let m,last=null;
+  while((m=re.exec(memo))){
+    if(last)parts.push({h:last.h,b:memo.slice(last.i,m.index).trim()});
+    last={h:m[1],i:m.index+m[0].length};
+  }
+  if(last)parts.push({h:last.h,b:memo.slice(last.i).trim()});
+  if(!parts.length&&memo.trim())parts.push({h:"前提メモ",b:memo.trim()});
+  return parts;
+}
+function parseQA(b){
+  const out=[];let cur=null;
+  for(const raw of String(b).split("\n")){const l=raw.trim();if(!l)continue;
+    const q=l.match(/^(?:Q|Ｑ|問)\d*[：:．.]\s*(.*)$/),a=l.match(/^(?:答え|A|Ａ|答)[：:]\s*(.*)$/);
+    if(q){cur={q:q[1],a:""};out.push(cur)}
+    else if(a&&cur)cur.a+=(cur.a?"\n":"")+a[1];
+    else if(cur){if(cur.a)cur.a+="\n"+l;else cur.q+=" "+l}}
+  return out.filter(x=>x.q);
+}
+let chkItems=[],chkState=[],chkStoreKey="";
+function chkHash(a){let h=0;const t=a.join("|");for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return String(h)}
+function loadChecks(items){
+  chkStoreKey=`mc_chk_${todayStr()}_${chkHash(items)}`;        // 同じ日・同じ項目ならチェックを残す（再読み込みしても消えない）
+  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith("mc_chk_")&&!k.startsWith("mc_chk_"+todayStr()+"_"))localStorage.removeItem(k)}}catch(_){}
+  let d=null;try{d=JSON.parse(localStorage.getItem(chkStoreKey)||"null")}catch(_){}
+  return Array.isArray(d)&&d.length===items.length?d:items.map(()=>false);
+}
+function saveChecks(){try{localStorage.setItem(chkStoreKey,JSON.stringify(chkState))}catch(_){}}
+function updChkCount(){const left=chkState.filter(x=>!x).length;$("chkCount").textContent=chkItems.length?`残り${left}件 / ${chkItems.length}件`:""}
+function uncheckedItems(){return chkItems.filter((_,i)=>!chkState[i])}
+function renderScript(){
+  const memo=($("memo").value||"").trim();
+  const secs=(memo&&memo!==DEFAULT_MEMO.trim())?memoSections(memo):[];
+  const ck=secs.find(x=>/確認したい|聞きたい|聞くこと|確認すること/.test(x.h));
+  chkItems=ck?ck.b.split("\n").map(l=>l.trim().replace(/^(?:[0-9０-９]+[\.．、)）]|[・●○\-－]|[①-⑳])\s*/,"").trim()).filter(Boolean):[];
+  chkState=loadChecks(chkItems);
+  $("checkCard").style.display=chkItems.length?"":"none";
+  $("chkList").innerHTML=chkItems.map((t,i)=>`<li><label class="${chkState[i]?"done":""}"><input type="checkbox" data-i="${i}"${chkState[i]?" checked":""}><span>${esc(t)}</span></label></li>`).join("");
+  updChkCount();
+  const qa=secs.find(x=>/想定/.test(x.h)&&/問答|質問/.test(x.h));
+  const pairs=qa?parseQA(qa.b):[];
+  $("qaCard").style.display=pairs.length?"":"none";
+  $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${esc(p.a||"（答えの記載なし）")}</div></details>`).join("");
+  applyQaFilter();
+  const rest=secs.filter(x=>x!==ck&&!(x===qa&&pairs.length));
+  $("memoCard").style.display=rest.length?"":"none";
+  $("memoSecs").innerHTML=rest.map(x=>`<details class="${CALL_WARN.test(x.h)?"warn":""}"${/注意/.test(x.h)?" open":""}><summary>${esc(x.h)}</summary><div class="b">${esc(x.b||"（記載なし）")}</div></details>`).join("");
+}
+function applyQaFilter(){
+  const ws=$("qaFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  for(const d of $("qaList").querySelectorAll("details")){
+    const t=d.textContent.toLowerCase(),hit=ws.every(w=>t.includes(w));
+    d.style.display=hit?"":"none";if(ws.length)d.open=hit;
+  }
+}
+$("qaFilter").oninput=applyQaFilter;
+$("chkList").onchange=e=>{const i=+e.target.dataset.i;if(isNaN(i))return;chkState[i]=e.target.checked;e.target.closest("label").classList.toggle("done",e.target.checked);saveChecks();updChkCount()};
+function askManual(){
+  const q=$("askQ").value.trim();
+  if(!q){toast("相手の質問を入れてください");return}
+  if(!cfg.aKey){toast("設定でAnthropic APIキーを入れてください");return}
+  exCur=null;exPend=null;                                   // 自分で聞いた答えは待たせずに出す
+  runExpert({t:"q"+Date.now(),text:q,manual:true},true);
+  $("askQ").select();
+}
+$("btnAsk").onclick=askManual;
+$("askQ").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();askManual()}});
 /* ---- ver1.31 通話モード ---- */
 const CALL_WARN=/注意|言ってはいけない|答え方|金額|数字/;
 const CALL_ASK=/確認|聞く|質問|電話|会議/;
@@ -695,13 +821,13 @@ function watchSilence(stream){                               // ver1.31 マイ�
 function hasDisplayAudio(){return !!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)&&!/Android|iPhone|iPad/i.test(navigator.userAgent)}
 function setMode(m){curMode=m;[...$("modeSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===m));
   $("modeHint").textContent=m==="pc"
-   ?"開始すると「画面全体＋システムの音声」が選ばれた状態で共有の画面が出ます。「音声付きで共有」を押すだけです。共有した音＝相手、マイク＝自分として分けます。"
+   ?"開始すると「画面全体＋システムの音声」が選ばれた状態で共有の画面が出ます。「音声付きで共有」を押すだけです。共有した音＝相手として聞き取ります。自分の声は記録しません（マイクは切り忘れ防止の音の検知だけに使います）。"
    :"PCの横にスマホを置いてマイクで拾います。開始後の最初の数秒は自分が話して、自分の声を登録してください（その声は除外します）。";}
 $("modeSeg").onclick=e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.v)};
 let cfg=S.load();
 $("btnGear").onclick=()=>$("sheet").classList.add("open");
 $("btnClose").onclick=()=>{S.load();$("sheet").classList.remove("open")};
-$("btnSave").onclick=()=>{cfg=S.save();$("sheet").classList.remove("open");toast("保存しました")};
+$("btnSave").onclick=()=>{cfg=S.save();renderScript();$("sheet").classList.remove("open");toast("保存しました")};
 $("btnMinClose").onclick=()=>$("minSheet").classList.remove("open");
 $("btnMinCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("minText").value);toast("コピーしました")}catch(_){$("minText").select();document.execCommand("copy");toast("コピーしました")}};
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._x);t._x=setTimeout(()=>t.style.display="none",3000)}
@@ -718,7 +844,7 @@ function saveSession(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{
   localStorage.setItem("mc_session",JSON.stringify({v:1,startedAt,elapsed:t0?Date.now()-t0:0,mode:cfg.mode,entries,selfSpk,calDone,summaryPts,lastNote,tags,jevLog,moneyLog,keyPins,savedAt:Date.now()}));
 }catch(e){}},1500)}
 function clearSession(){try{localStorage.removeItem("mc_session")}catch(_){}}
-let minutesText="";
+let minutesText="", recText="";
 function sessionTitle(){                                    // ver1.32 前提メモの1行目が「【会議】」の見出しだと全部同じ題名になっていた
   const c=caseList.find(x=>x.key===($("topCase").value||$("caseSel").value||""));
   if(c&&c.name)return String(c.name).slice(0,30);
@@ -728,8 +854,8 @@ function sessionTitle(){                                    // ver1.32 前提メ
 function fmtDate(ts){const d=new Date(ts);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`}
 function loadHistory(){try{return JSON.parse(localStorage.getItem("mc_history")||"[]")}catch(_){return[]}}
 function archiveSession(){
-  if(entries.length<3)return;
-  const item={id:startedAt||Date.now(),title:sessionTitle(),startedAt:startedAt||Date.now(),elapsed:t0?Date.now()-t0:0,entries,summaryPts,minutes:minutesText,memo:cfg.memo,mode:cfg.mode,selfSpk,savedAt:Date.now()};
+  if(entries.length<3&&!minutesText)return;
+  const item={id:startedAt||Date.now(),title:sessionTitle(),startedAt:startedAt||Date.now(),elapsed:t0?Date.now()-t0:0,entries,summaryPts,minutes:minutesText,recText,memo:cfg.memo,mode:cfg.mode,selfSpk,savedAt:Date.now()};
   let h=loadHistory().filter(x=>x.id!==item.id);h.unshift(item);h=h.slice(0,30);
   try{localStorage.setItem("mc_history",JSON.stringify(h))}
   catch(e){h=h.slice(0,10);try{localStorage.setItem("mc_history",JSON.stringify(h))}catch(_){toast("履歴の保存に失敗しました（容量不足）")}}
@@ -740,10 +866,11 @@ function minutesTextAll(){
     "【議事録】",minutesText||"（未作成）","",
     "【要点】",(summaryPts||[]).join("\n")||"（なし）","",
     "【依頼・決定】",tags.map(x=>`[${stamp(x.t)}] ${x.kind==="request"?"依頼":"決定確認"}: ${x.text}`).join("\n")||"（なし）","",
-    "【全文】",entries.map(e=>`[${stamp(e.t)}] ${e.role==="self"?"自分":"相手"}: ${e.text}`).join("\n")].join("\n");
+    "【確認したいことで未チェックのもの】",chkItems.length?(uncheckedItems().map(x=>"・"+x).join("\n")||"（すべてチェック済み）"):"（チェック欄なし）","",
+    recText?"【全文（Googleレコーダー）】":"【全文】",recText||entries.map(e=>`[${stamp(e.t)}] ${e.role==="self"?"自分":"相手"}: ${e.text}`).join("\n")].join("\n");
 }
 function downloadMinutes(){                                 // ver1.31 GAS未設定でも手元にファイルで残す
-  if(entries.length<3){toast("記録が短いため保存しません");return}
+  if(entries.length<3&&!minutesText&&!recText){toast("記録が短いため保存しません");return}
   const d=new Date(startedAt||Date.now());
   const name=`mtg_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}_${String(d.getHours()).padStart(2,"0")}${String(d.getMinutes()).padStart(2,"0")}.txt`;
   const blob=new Blob([minutesTextAll()],{type:"text/plain;charset=utf-8"});
@@ -763,13 +890,13 @@ function driveFail(msg){                                    // ver1.32 失敗を
   if(!running)setStatus("停止しました。"+msg+"。議事録画面の「ファイルに保存」で手元に残してください。","");
 }
 async function saveToDrive(reason){
-  if(entries.length<3)return;
+  if(entries.length<3&&!minutesText)return;
   if(!cfg.gasUrl)return;                                    // ver1.31 自動ダウンロードはしない（スマホで画面が切り替わるため）
   if(driveBusy)return;driveBusy=true;
   const payload={token:cfg.gasToken||"",id:String(startedAt||t0),title:sessionTitle(),startedAt:startedAt||Date.now(),elapsed:t0?Date.now()-t0:0,
     summary:summaryPts,minutes:minutesText,memo:cfg.memo,
     tags:tags.map(x=>`[${stamp(x.t)}] ${x.kind==="request"?"依頼":"決定確認"}: ${x.text}`).join("\n"),
-    transcript:entries.map(e=>`[${stamp(e.t)}] ${e.role==="self"?"自分":"相手"}: ${e.text}`).join("\n")};
+    transcript:recText||entries.map(e=>`[${stamp(e.t)}] ${e.role==="self"?"自分":"相手"}: ${e.text}`).join("\n")};
   try{
     const r=await fetch(cfg.gasUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
     const d=await r.json();
@@ -789,10 +916,10 @@ function renderHistory(){
     d.querySelector(".open").onclick=()=>{
       if(running){toast("録音中は開けません。停止してから開いてください");return}
       archiveSession();
-      entries=it.entries;summaryPts=it.summaryPts||[];selfSpk=it.selfSpk??null;calDone=true;startedAt=it.startedAt;minutesText=it.minutes||"";lastNote=null;t0=Date.now()-(it.elapsed||0);
+      entries=it.entries;summaryPts=it.summaryPts||[];selfSpk=it.selfSpk??null;calDone=true;startedAt=it.startedAt;minutesText=it.minutes||"";recText=it.recText||"";lastNote=null;t0=Date.now()-(it.elapsed||0);
       resetUI();renderLog();renderLatest();
       if(summaryPts.length)$("summary").innerHTML=summaryPts.map(x=>`<li>${esc(x)}</li>`).join("");
-      $("btnMin").disabled=entries.length<3;$("btnMin").style.display="";
+      $("btnMin").disabled=false;$("btnMin").style.display="";
       const x=Math.floor((it.elapsed||0)/1000);$("clock").textContent=String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0");
       setStatus(`履歴を開きました：${it.title}（${fmtDate(it.startedAt)}）`,"");saveSession();
       $("histSheet").classList.remove("open");
@@ -832,7 +959,7 @@ function restoreSession(){
   if(summaryPts.length)$("summary").innerHTML=summaryPts.map(x=>`<li>${esc(x)}</li>`).join("");
   if(lastNote)showNote(lastNote,true,false,false);
   $("clock").textContent=(()=>{const x=Math.floor((d.elapsed||0)/1000);return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0")})();
-  $("btnMin").disabled=entries.length<3;
+  $("btnMin").disabled=false;
   const when=new Date(d.savedAt);
   staleSession=isStale(d.savedAt);                           // ver1.31 日付が変わっていたら続きにしない
   setStatus(staleSession
@@ -843,12 +970,15 @@ function restoreSession(){
 
 /* ================= 開始・停止 ================= */
 async function start(){                                     // ver1.42 開始の準備中は画面復帰の読み直しで差し替えない
-  starting=true;try{return await start0()}finally{starting=false}
+  if(starting||running)return;                               // ver1.43 準備中にもう一度押されても2組目を始めない（11/26は2組動いて全発言が2回ずつ記録された）
+  starting=true;const b=$("btnGo");b.disabled=true;b.textContent="準備中…";
+  try{return await start0()}finally{starting=false;b.disabled=false;if(!running){b.textContent="開始";b.classList.remove("stop")}}
 }
 async function start0(){
   const syncP=syncCaseMemo("開始",{timeout:3500});           // ver1.42 開始時に前提メモを読み直す（自動選択と並行）
   await autoPickCase();
   await syncP;
+  if(cfg.listen!=="on")return startScript();                // ver1.43 台本だけのときは音声を取らない
   const sttKeyOk=cfg.stt==="openai"?!!cfg.oaKey:!!cfg.dgKey;
   if(!sttKeyOk||!cfg.aKey){toast("設定でAPIキーを入れてください");$("sheet").classList.add("open");return}
   let resume=false;
@@ -859,7 +989,7 @@ async function start0(){
   }
   if(staleSession&&entries.length)toast("前回は別の日の記録のため、新しい会議として始めます");
   warmCache();                                               // ver1.37 タブを選んでいる間に読み込みを済ませる
-  if(!resume){archiveSession();staleSession=false;minutesText="";entries=[];selfSpk=null;calChars={};calibrating=false;calDone=true;summaryPts=[];lastCueAt=0;cueDirty=false;lastNote=null;tags=[];jevLog=[];latLog=[];moneyLog=[];keyPins=[];renderMoney();renderKeys();lastOtherFinalAt=0;jevFails=0;jevOffThisSession=false;startedAt=Date.now();clearSession();resetUI();}
+  if(!resume){archiveSession();staleSession=false;minutesText="";recText="";entries=[];selfSpk=null;calChars={};calibrating=false;calDone=true;summaryPts=[];lastCueAt=0;cueDirty=false;lastNote=null;tags=[];jevLog=[];latLog=[];moneyLog=[];keyPins=[];renderMoney();renderKeys();lastOtherFinalAt=0;jevFails=0;jevOffThisSession=false;startedAt=Date.now();clearSession();resetUI();}
   else{calibrating=false;calDone=true;}
   try{
     if(cfg.mode==="pc"){
@@ -869,31 +999,25 @@ async function start0(){
       disp.getVideoTracks()[0].onended=()=>{if(running)stop()};
       logd("display audio track",disp.getAudioTracks()[0].getSettings());
       conns.push(openDg("other",new MediaStream(disp.getAudioTracks()),true));
+      /* ver1.43 自分のマイクは文字起こししない（無音や雑音から用語だけの行を大量に作っていた）。切り忘れ防止の音の検知だけに使う */
       try{const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-        streams.push(mic);conns.push(openDg("self",mic,false));}
-      catch(e){toast("マイクなしで続行します（自分の発言は記録されません）")}
+        streams.push(mic);levelWatches.push(watchLevel(mic));}
+      catch(e){logd("mic level off",String(e.message||e))}
     }else{
       const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}});
       streams.push(mic);conns.push(openDg("mix",mic,true));
     }
-  }catch(e){toast("音声を取得できません: "+e.message);cleanupMedia();return}
+  }catch(e){toast("音声を取得できません: "+e.message);cleanupMedia();levelWatches.forEach(w=>w.close());levelWatches=[];return}
   running=true;paused=false;if(!resume)t0=Date.now();
+  startAutoStop();                                           // ver1.43 切り忘れ対策
   watchSilence(streams[0]);                                  // ver1.31 音が入っていないことを知らせる
   $("btnGo").textContent="停止";$("btnGo").classList.add("stop");$("btnDeep").disabled=false;$("btnMin").style.display="none";$("btnPause").style.display="";$("btnPause").textContent="一時停止";$("btnPause").classList.remove("on");
   clockTimer=setInterval(tick,1000);startWarmTimer();
-  idleWarnAt=0;
-  idleTimer=setInterval(()=>{                                // ver1.31 停止し忘れの防止
-    if(!running||paused||!lastOtherFinalAt)return;
-    const mins=(Date.now()-lastOtherFinalAt)/60000;
-    if(mins>=10&&Date.now()-idleWarnAt>10*60000){
-      idleWarnAt=Date.now();
-      toast(`${Math.floor(mins)}分間、相手の発言がありません。会議が終わっていれば「停止」を押してください`);
-    }
-  },60000);
+  idleWarnAt=0;                                              // ver1.43 停止し忘れは startAutoStop で自動停止する
   sumTimer=setInterval(refreshSummary,cfg.interval*1000);
   driveTimer=setInterval(()=>saveToDrive(""),5*60*1000);
   if(resume&&calDone)setStatus("続きから聞き取り中","live");
-  else{setStatus(cfg.mode==="pc"?"聞き取り中（タブ音声＝相手／マイク＝自分）":"自分の声を登録してください。","live");
+  else{setStatus(cfg.mode==="pc"?"聞き取り中（共有の音声＝相手。自分の声は記録しません）":"自分の声を登録してください。","live");
     if(cfg.mode!=="pc"&&cfg.stt!=="openai"){$("calbox").classList.add("on");
       setStatus("聞き取り中（自分の声は未登録。全員を相手として扱います）","live");
       setTimeout(()=>{if(!calibrating&&selfSpk===null)$("calbox").classList.remove("on")},60000);}
@@ -901,16 +1025,86 @@ async function start0(){
   saveSession();
   try{wakeLock=await navigator.wakeLock?.request("screen")}catch(_){}
 }
-function stop(){
+function stop(reason){
+  const was=running,ran=t0?Date.now()-t0:0;
   running=false;
+  clearInterval(autoStopTimer);closeStopAsk();levelWatches.forEach(w=>w.close());levelWatches=[];document.title="会議カンペ";   // ver1.43
   conns.forEach(c=>c.close());conns=[];cleanupMedia();
   clearInterval(clockTimer);clearInterval(warmTimer);clearInterval(idleTimer);clearInterval(silenceTimer);clearInterval(sumTimer);clearInterval(driveTimer);clearTimeout(cueTimer);wakeLock?.release?.();
   paused=false;$("btnGo").textContent="開始";$("btnGo").classList.remove("stop");$("btnDeep").disabled=true;
-  $("btnPause").style.display="none";$("btnMin").style.display="";$("btnMin").disabled=entries.length<3;
+  $("btnPause").style.display="none";$("btnMin").style.display="";$("btnMin").disabled=false;
   setStatus("停止しました。書き起こしは画面に残ります（履歴にも保存されます）。","");saveSession();archiveSession();saveToDrive("会議終了");
+  if(was&&ran>=60000)afterMeeting(reason);                   // ver1.43 会議が終わったら議事録の画面を自動で開く
 }
+function afterMeeting(reason){
+  const why=reason&&reason!=="手動"?`（${reason}）`:"";
+  if(cfg.listen==="on"&&entries.length>=3){makeMinutes("entries");return}
+  openMinSheet(true);
+  setStatus("会議を終えました"+why+"。Googleレコーダーの文字起こしを議事録の画面に貼ると、議事録を作ります。","");
+}
+async function startScript(){                                // ver1.43 台本モード：音声は取らない
+  archiveSession();staleSession=false;minutesText="";recText="";entries=[];summaryPts=[];tags=[];keyPins=[];moneyLog=[];lastNote=null;startedAt=Date.now();
+  clearSession();resetUI();renderMoney();renderKeys();renderScript();
+  running=true;paused=false;t0=Date.now();
+  if(cfg.aKey&&cfg.memo)warmCache();
+  $("btnGo").textContent="停止";$("btnGo").classList.add("stop");$("btnMin").style.display="none";$("btnPause").style.display="none";
+  clockTimer=setInterval(tick,1000);startWarmTimer();startAutoStop();
+  setStatus("台本モード（文字起こしなし）。終わったら「停止」を押すと議事録の画面が開きます。","live");
+  try{wakeLock=await navigator.wakeLock?.request("screen")}catch(_){}
+}
+/* ---- ver1.43 切り忘れ対策：音が5分無い・開始から2時間・日付が変わったら確認を出し、1分応答が無ければ停止 ---- */
+const IDLE_MS=5*60000, MAX_MS=2*3600000, EXTEND_MS=3600000, ASK_MS=60000, SOUND_TH=0.008;
+let runStartAt=0, autoStopTimer=null, stopAsk=null, maxAt=0, startDay="", lastSoundAt=0, levelWatches=[];
+function noteLevel(buf){let s=0,n=0;for(let i=0;i<buf.length;i+=4){s+=buf[i]*buf[i];n++}if(n&&Math.sqrt(s/n)>SOUND_TH)lastSoundAt=Date.now()}
+function watchLevel(stream){                                 // 音の大きさだけを見る（文字起こしはしない）
+  try{const ac=new (window.AudioContext||window.webkitAudioContext)();
+    const src=ac.createMediaStreamSource(stream),proc=ac.createScriptProcessor(4096,1,1);
+    proc.onaudioprocess=ev=>{if(!paused)noteLevel(ev.inputBuffer.getChannelData(0))};
+    const sink=ac.createGain();sink.gain.value=0;src.connect(proc);proc.connect(sink);sink.connect(ac.destination);
+    return {close(){try{proc.disconnect();ac.close()}catch(_){}}};
+  }catch(e){logd("level watch error",String(e));return {close(){}}}
+}
+function startAutoStop(){
+  clearInterval(autoStopTimer);closeStopAsk();
+  runStartAt=Date.now();maxAt=Date.now()+MAX_MS;startDay=new Date().toDateString();lastSoundAt=Date.now();
+  autoStopTimer=setInterval(checkAutoStop,1000);
+}
+function checkAutoStop(){
+  if(!running)return;
+  const now=Date.now();
+  if(stopAsk){
+    if(now>=stopAsk.deadline){const r=stopAsk.reason;closeStopAsk();toast("応答がなかったため停止しました");logd("auto stop",r);stop(r)}
+    else updateStopAsk();
+    return;
+  }
+  if(new Date().toDateString()!==startDay){askStop("date","日付が変わりました","自動停止：日付が変わった");return}
+  if(now>=maxAt){askStop("max",`開始から${Math.round((now-(startedAt||t0))/60000)}分たちました`,"自動停止：上限時間");return}
+  if(cfg.listen==="on"&&now-lastSoundAt>=IDLE_MS){askStop("idle","5分間、相手の音も自分の声も入っていません","自動停止：無音");return}
+}
+function askStop(kind,why,reason){
+  stopAsk={kind,why,reason,deadline:Date.now()+ASK_MS};
+  $("asInfo").textContent=why+"。1分以内に「まだ続ける」を押さなければ停止して、議事録の画面を開きます。";
+  $("askStop").classList.add("on");
+  if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  updateStopAsk();
+}
+function updateStopAsk(){
+  if(!stopAsk)return;
+  const sec=Math.max(0,Math.ceil((stopAsk.deadline-Date.now())/1000));
+  $("asCont").textContent=`まだ続ける（あと${sec}秒で停止）`;
+  document.title=`⚠ 会議は終わりましたか？ あと${sec}秒`;
+}
+function closeStopAsk(){stopAsk=null;$("askStop").classList.remove("on")}
+$("asCont").onclick=()=>{
+  if(!stopAsk)return;const k=stopAsk.kind;closeStopAsk();
+  if(k==="max")maxAt=Date.now()+EXTEND_MS;
+  if(k==="date")startDay=new Date().toDateString();
+  lastSoundAt=Date.now();
+  toast(k==="max"?"続けます。1時間後にまた確認します":"続けます");tick();
+};
+$("asStop").onclick=()=>{if(!stopAsk)return;closeStopAsk();stop("手動")};
 function cleanupMedia(){streams.forEach(s=>s.getTracks().forEach(t=>t.stop()));streams=[]}
-$("btnGo").onclick=()=>running?stop():start();
+$("btnGo").onclick=()=>{if(starting||(running&&Date.now()-runStartAt<1500))return;running?stop("手動"):start()};   // 開始直後の押し直しで止めない
 let pauseAt=0;
 $("btnPause").onclick=()=>{
   if(!running)return;
@@ -931,21 +1125,23 @@ function resetUI(){
 function setStatus(msg,mode){$("status").textContent=msg;$("dot").className="dot"+(mode?" "+mode:"")}
 function tick(){const s=Math.floor((Date.now()-t0)/1000);
   $("clock").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+  if(running&&!stopAsk)document.title=`${cfg.listen==="on"?"● 録音中":"● 台本"} ${$("clock").textContent} 会議カンペ`;   // ver1.43 タブを見れば動いていると分かる
 }
 
 /* ================= Deepgram 接続 ================= */
 function openDg(role,stream,diarize){ return cfg.stt==="openai"?openOpenAI(role,stream):openDeepgram(role,stream,diarize) }
 function openOpenAI(role,stream){
   const urls=["wss://api.openai.com/v1/realtime","wss://api.openai.com/v1/realtime?intent=transcription"];let ui=0;
-  const hint=(cfg.keyterms||"").split(/[,、\n]/).map(x=>x.trim()).filter(Boolean).slice(0,40).join("、"); // ver1.34 用語を詰め込みすぎると、無音のときに用語を並べた文を作ってしまう
+  const nr=(cfg.mode==="pc"&&role!=="self")?null:{type:"near_field"};   // ver1.43 共有の音声は加工済みなので近距離マイク向けのノイズ除去をかけない
   const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
   const src=audioCtx.createMediaStreamSource(stream);
   const proc=audioCtx.createScriptProcessor(4096,1,1);
   const ratio=audioCtx.sampleRate/24000;
   let ws=null,closed=false,retry=0,retryTimer=null,fallback=false,ready=false;
   proc.onaudioprocess=ev=>{
-    if(!ws||ws.readyState!==1||!ready||paused)return;
     const inp=ev.inputBuffer.getChannelData(0);
+    if(!paused)noteLevel(inp);                               // ver1.43 切り忘れ対策の音の検知
+    if(!ws||ws.readyState!==1||!ready||paused)return;
     const n=Math.floor(inp.length/ratio),out=new Int16Array(n);
     for(let i=0;i<n;i++){const a=Math.floor(i*ratio),b=Math.min(inp.length,Math.floor((i+1)*ratio));let s=0;for(let j=a;j<b;j++)s+=inp[j];const v=s/Math.max(1,b-a);out[i]=Math.max(-1,Math.min(1,v))*32767;}
     let bin="";const u8=new Uint8Array(out.buffer);for(let i=0;i<u8.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
@@ -954,11 +1150,11 @@ function openOpenAI(role,stream){
   src.connect(proc);
   const sink=audioCtx.createGain();sink.gain.value=0;proc.connect(sink);sink.connect(audioCtx.destination);
   const sessGA=()=>({type:"session.update",session:{type:"transcription",audio:{input:{format:{type:"audio/pcm",rate:24000},
-      transcription:{model:"gpt-4o-transcribe",language:"ja",prompt:hint?("会議の文字起こし。用語："+hint):"日本語の会議の文字起こし"},
-      turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:500},noise_reduction:{type:"near_field"}}}}});
+      transcription:{model:"gpt-4o-transcribe",language:"ja"},   // ver1.43 用語は渡さない（無音から用語だけの行を作っていた）
+      turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:500},noise_reduction:nr}}}});
   const sessBeta=()=>({type:"transcription_session.update",session:{input_audio_format:"pcm16",
-      input_audio_transcription:{model:"gpt-4o-transcribe",language:"ja",prompt:hint?("会議の文字起こし。用語："+hint):"日本語の会議の文字起こし"},
-      turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:500},input_audio_noise_reduction:{type:"near_field"}}});
+      input_audio_transcription:{model:"gpt-4o-transcribe",language:"ja"},
+      turn_detection:{type:"server_vad",threshold:0.5,prefix_padding_ms:300,silence_duration_ms:500},input_audio_noise_reduction:nr}});
   function connect(){
     ws=new WebSocket(urls[ui],["realtime","openai-insecure-api-key."+cfg.oaKey]);
     ws.onopen=()=>{logd("oa open",role);ready=false;fallback=false;ws.send(JSON.stringify(sessGA()));
@@ -1016,7 +1212,7 @@ function isReadAloud(text){                                  // 自分の声を�
 }
 function onOa(role,m){
   if(paused)return;
-  if(m.type==="input_audio_buffer.speech_started"&&m.item_id){oaItems[role+m.item_id]={s:m.audio_start_ms};return}
+  if(m.type==="input_audio_buffer.speech_started"&&m.item_id){oaItems[role+m.item_id]={s:m.audio_start_ms};lastSoundAt=Date.now();return}
   if(m.type==="input_audio_buffer.speech_stopped"&&m.item_id){const it=oaItems[role+m.item_id];if(it)it.e=m.audio_end_ms;return}
   if(m.type==="conversation.item.input_audio_transcription.delta"&&m.delta){oaPartial[role]=(oaPartial[role]||"")+m.delta;if(role!=="self")showInterim(oaPartial[role]);return}
   if(m.type==="conversation.item.input_audio_transcription.completed"){
@@ -1044,8 +1240,9 @@ function openDeepgram(role,stream,diarize){
   const ratio=audioCtx.sampleRate/16000;
   let ws=null,ka=null,closed=false,retry=0,retryTimer=null;
   proc.onaudioprocess=ev=>{
-    if(!ws||ws.readyState!==1||paused)return;
     const inp=ev.inputBuffer.getChannelData(0);
+    if(!paused)noteLevel(inp);                               // ver1.43 切り忘れ対策の音の検知
+    if(!ws||ws.readyState!==1||paused)return;
     const n=Math.floor(inp.length/ratio),out=new Int16Array(n);
     for(let i=0;i<n;i++){const a=Math.floor(i*ratio),b=Math.min(inp.length,Math.floor((i+1)*ratio));let s=0;for(let j=a;j<b;j++)s+=inp[j];const v=s/Math.max(1,b-a);out[i]=Math.max(-1,Math.min(1,v))*32767;}
     ws.send(out.buffer);
@@ -1087,10 +1284,17 @@ function simRatio(a,b){
   const A=bigrams(a),B=bigrams(b);let c=0;for(const x of A)if(B.has(x))c++;
   return 2*c/(A.size+B.size);
 }
+function termOnly(text){                                    // ver1.43 用語リストの語だけの短い行（無音・雑音から作られたもの）
+  let rest=String(text).replace(/[\s、。,.!?！？・「」]/g,"").toLowerCase();const n=rest.length;
+  if(!n||n>30)return false;
+  let hit=0;for(const k of ktList().map(x=>x.replace(/\s/g,"").toLowerCase()).sort((a,b)=>b.length-a.length)){if(k&&rest.includes(k)){hit++;rest=rest.split(k).join("")}}
+  return hit>0&&rest.replace(/^(です|でした|ですね|とか|など|の|と|は|が)+$/,"").length<=Math.floor(n*0.15);
+}
 function addEntry(t,role,spk,text){
   text=String(text||"").trim();
   if(!text)return false;
   if(JUNK_RE.test(text))return false;                      // 文字起こしの定型ゴミ
+  if(termOnly(text)){logd("用語だけの行を除外",text.slice(0,20));return false}
   if(!/[\p{L}\p{N}]/u.test(text))return false;              // 記号だけ
   const last=entries[entries.length-1];
   if(last&&last.role===role&&last.text===text&&t-last.t<3)return false;  // 同じ発話の重複
@@ -1159,9 +1363,12 @@ function placeCards(){
   for(const id of SIDE_CARDS){const el=$(id);if(!el)continue;
     if(pc){if(el.parentNode!==side)side.appendChild(el)}
     else if(el.parentNode!==mob.parentNode)mob.parentNode.insertBefore(el,mob)}
+  const qa=$("qaCard");                                      // ver1.43 PCの台本モードは、確認したいこと・前提メモを右に置く
+  if(pc&&document.body.classList.contains("scriptmode")){for(const id of ["checkCard","memoCard"])side.appendChild($(id))}
+  else{qa.parentNode.insertBefore($("checkCard"),qa);qa.parentNode.insertBefore($("memoCard"),qa.nextSibling)}
 }
 pcMQ.addEventListener?pcMQ.addEventListener("change",placeCards):pcMQ.addListener(placeCards);
-placeCards();
+placeCards();layoutReady=true;
 function showInterim(txt){logEls().forEach(l=>{let el=l.querySelector(".interim");if(!el){el=document.createElement("div");el.className="line interim";l.appendChild(el)}el.textContent=txt});scrollLogs()}
 function removeInterim(){logEls().forEach(l=>l.querySelector(".interim")?.remove())}
 function renderLog(){
@@ -1404,11 +1611,11 @@ async function warmOne(kind){
   try{await claude(isEx?cfg.mSmart:cfg.mFast,sysWithMemo(isEx?EXPERT_INSTR:cueInstr(null)),"（準備のための呼び出しです。「了」とだけ返してください）",1);logd("予熱",isEx?"専門":"カンペ")}
   catch(e){logd("予熱失敗",isEx?"専門":"カンペ",String(e.message||e).slice(0,80))}
 }
-function warmCache(){warmOne("cue");if(curExp==="on")warmOne("expert")}
+function warmCache(){if(cfg.listen==="on")warmOne("cue");if(curExp==="on"||cfg.listen!=="on")warmOne("expert")}
 function startWarmTimer(){clearInterval(warmTimer);warmTimer=setInterval(()=>{
   if(!running||paused)return;
-  if(Date.now()-lastCueCallAt>240000)warmOne("cue");
-  if(curExp==="on"&&Date.now()-lastExpertCallAt>240000)warmOne("expert");
+  if(cfg.listen==="on"&&Date.now()-lastCueCallAt>240000)warmOne("cue");
+  if((curExp==="on"||cfg.listen!=="on")&&Date.now()-lastExpertCallAt>240000)warmOne("expert");
 },60000)}
 /* ================= Claude ================= */
 // 前提メモは毎回同じなので、systemの先頭に固定ブロックとして置きキャッシュ対象にする。
@@ -1602,13 +1809,15 @@ async function runExpert(target,manual){
   try{
     lastExpertCallAt=Date.now();
     const txt=await claudeStream(cfg.mSmart,sysWithMemo(EXPERT_INSTR),
-`【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(16)}\n\n【答えたい相手の発言】\n${target.text}`,900,
+(target.manual
+  ?`【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(16)||"（なし）"}\n\n【自分が手で入力した、相手の質問】\n${target.text}\n\n（自分が手で入力した質問なので、専門の質問かどうかに関わらず「専門: 要」として答える）`
+  :`【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(16)}\n\n【答えたい相手の発言】\n${target.text}`),900,
       full=>{ if(ac.signal.aborted)return; const r=parseExpertLines(full);
         if(r.expert!==false&&r.answer){shown=true;presentExpert(r,gen)} },ac.signal);
     if(!ac.signal.aborted){
       const r=parseExpertLines(txt);
       if(r.expert!==false&&r.answer){shown=true;presentExpert(r,gen);logd("expert",r.topic||"",r.confidence||"")}
-      else if(manual)logd("expert","専門の質問ではないと判定");
+      else if(manual){logd("expert","専門の質問ではないと判定");if(target.manual)toast("答えを作れませんでした。言い方を変えてもう一度押してください")}
       done();
     }
   }catch(e){ if(e.name!=="AbortError"){ toast(e.message);
@@ -1713,18 +1922,42 @@ const MIN_HEAD=`会議の書き起こしから、そのまま人に送れる自�
 ・書き起こしの誤変換は文脈と前提メモから正しい語に直す。事実と推測を混ぜず、推測は「〜と思われる」と書く
 ・金額は書き起こしか前提メモに出てきたものだけを書く。自分で計算して新しい金額を作らない
 ・「会議中に検出された依頼・決定事項」は見落としを防ぐための手がかり。該当する項目に反映し、書き起こしと食い違う場合は書き起こしを優先する
+・Googleレコーダーの文字起こしでは話者が「話者1」のように表されることがある。前提メモと話の中身から、自分と先方のどちらの発言かを判断する。判断できなければ発言者を書かない
+・「チェック欄で未チェックの確認事項」は、会話の中で答えが出ていればその項目に反映し、出ていなければ「確認が必要なこと」に入れる
 ・全体で600〜1000字程度`;
-$("btnMin").onclick=async()=>{
+function textChunks(raw,limit){                              // ver1.43 貼り付けた文字起こしを分ける
+  const out=[];let cur="";
+  for(const line of String(raw).split("\n")){if(cur.length+line.length+1>limit&&cur){out.push(cur);cur=""}cur+=line+"\n"}
+  if(cur.trim())out.push(cur);
+  return out;
+}
+function openMinSheet(paste){                                // ver1.43
+  $("callSheet").classList.remove("open");$("sheet").classList.remove("open");
+  $("recText").value=recText||"";
+  $("recBox").open=!!paste;
+  if(!minutesText&&paste)$("minText").value="";
+  $("minSheet").classList.add("open");$("minSheet").scrollTop=0;
+}
+async function makeMinutes(src){                             // ver1.43 src: "entries"＝この画面の書き起こし／"rec"＝貼ったレコーダーの文字起こし
   if(deepBusy)return;
-  if(!entries.length){toast("書き起こしがありません");return}
-  deepBusy=true;setStatus("議事録を作成中…","think");
+  const fromRec=src==="rec";
+  if(!fromRec&&!entries.length){openMinSheet(true);return}
+  if(!cfg.aKey){toast("設定でAnthropic APIキーを入れてください");openMinSheet(fromRec);return}
+  if(fromRec&&!running&&(!startedAt||Date.now()-startedAt>6*3600000||entries.length&&isStale(startedAt))){   // 別の会議の記録に上書きしない
+    const keep=recText;archiveSession();entries=[];summaryPts=[];tags=[];keyPins=[];moneyLog=[];minutesText="";startedAt=Date.now();t0=Date.now();clearSession();resetUI();recText=keep;
+  }
+  deepBusy=true;openMinSheet(false);
+  $("minText").value="議事録を作成中です。1分ほどかかります…";
+  setStatus("議事録を作成中…","think");
   const keyText=keyPins.length?keyPins.map(x=>`[${stamp(x.t)}] ${x.text}`).join("\n"):"（なし）";
   const tagText=tags.length?tags.map(x=>`[${stamp(x.t)}] ${x.kind==="request"?"依頼":"決定確認"}: ${x.text}`).join("\n"):"（なし）";
-  const head=MIN_HEAD.replace("__DATE__",new Date().toLocaleDateString("ja-JP"));
+  const chkText=chkItems.length?(uncheckedItems().map(x=>"・"+x).join("\n")||"（すべてチェック済み）"):"（チェック欄なし）";
+  const head=MIN_HEAD.replace("__DATE__",new Date(startedAt||Date.now()).toLocaleDateString("ja-JP"));
+  const label=fromRec?"会話（Googleレコーダーの文字起こし）":"会話";
   try{
-    const chunks=transcriptChunks(12000);
+    const chunks=fromRec?textChunks(recText,12000):transcriptChunks(12000);
     let body;
-    if(chunks.length===1){ body=`【会話（全文）】\n${chunks[0]}`; }
+    if(chunks.length===1){ body=`【${label}（全文）】\n${chunks[0]}`; }
     else{
       const notes=[];
       for(let i=0;i<chunks.length;i++){
@@ -1734,29 +1967,43 @@ $("btnMin").onclick=async()=>{
 ・決まったこと、相手の要望・条件、自分が答えたこと、保留にしたこと、宿題、出てきた金額・日付・件数を漏らさず拾う
 ・書き起こしに無いことは書かない。金額は書き起こしに出てきたものだけを書き、計算しない
 ・記号は「・」だけを使う。20項目以内`),
-          `【会話（${i+1}/${chunks.length}）】\n${chunks[i]}`,900);
+          `【${label}（${i+1}/${chunks.length}）】\n${chunks[i]}`,900);
         notes.push(`《${i+1}/${chunks.length}》\n`+n.trim());
       }
       body=`【会話の時系列メモ】\n${notes.join("\n\n")}`;
       setStatus("議事録を作成中… まとめ","think");
     }
+    const extra=fromRec?"":`【会議中に検出された依頼・決定事項】\n${tagText}\n\n【金額・契約・期日に触れた発言】\n${keyText}\n\n`;
     const txt=await claude(cfg.mSmart,sysWithMemo(head),
-      `【会議中に検出された依頼・決定事項】\n${tagText}\n\n【金額・契約・期日に触れた発言】\n${keyText}\n\n${body}`,1800);
-    $("minText").value=txt.trim();minutesText=txt.trim();
+      `${extra}【会議前に「確認したいこと」に挙げ、チェック欄で未チェックのもの（付け忘れの可能性もある）】\n${chkText}\n\n${body}`,1800);
+    minutesText=txt.trim();$("minText").value=minutesText;
+    if(!/iPhone|iPad|Android/i.test(navigator.userAgent))downloadMinutes();   // PCは自動でファイルに保存（スマホは画面が切り替わるのでボタンで）
+    else toast("議事録ができました。「ファイルに保存」で手元に残せます");
   }catch(e){
     minutesText="";
-    $("minText").value=`議事録の作成に失敗しました。${e.message}\n\n書き起こしは下に残してあります。「ファイルに保存」で手元に保存できます。\n\n`
-      +entries.map(e2=>`[${stamp(e2.t)}] ${e2.role==="self"?"自分":"相手"}: ${e2.text}`).join("\n");
-    toast("議事録の作成に失敗しました。書き起こしは残しています");
+    $("minText").value=`議事録の作成に失敗しました。${e.message}\n\n`+(fromRec?"貼った文字起こしは上の欄に残っています。もう一度「この文字起こしで議事録を作る」を押してください。"
+      :"書き起こしは下に残してあります。「ファイルに保存」で手元に保存できます。\n\n"+entries.map(e2=>`[${stamp(e2.t)}] ${e2.role==="self"?"自分":"相手"}: ${e2.text}`).join("\n"));
+    toast("議事録の作成に失敗しました");
   }
-  $("callSheet").classList.remove("open");$("sheet").classList.remove("open");
-  $("minSheet").classList.add("open");$("minSheet").scrollTop=0;archiveSession();
-  if(minutesText)saveToDrive("minutes");
-  deepBusy=false;setStatus(running?"聞き取り中":"停止中",running?"live":"");
+  $("minSheet").scrollTop=0;archiveSession();
+  if(minutesText){for(let i=0;i<40&&driveBusy;i++)await new Promise(r=>setTimeout(r,500));saveToDrive("minutes")}
+  deepBusy=false;setStatus(running?(cfg.listen==="on"?"聞き取り中":"台本モード"):(minutesText?"停止中。議事録を作りました":"停止中"),running?"live":"");
+}
+$("btnMin").onclick=()=>{
+  if(deepBusy)return;
+  if(minutesText){$("minText").value=minutesText;openMinSheet(false);return}
+  if(entries.length>=3&&!recText){makeMinutes("entries");return}
+  openMinSheet(true);
+};
+$("btnRecMake").onclick=()=>{
+  const t=$("recText").value.trim();
+  if(t.length<30){toast("レコーダーの文字起こしを貼ってください");return}
+  recText=t;makeMinutes("rec");
 };
 
 restoreSession();
 loadedMemo=$("memo").value;                                  // ver1.42 手で書き換えたかの判定用
+renderScript();                                              // ver1.43 台本を出す
 fetchCases(true);                                            // ver1.31 起動時に案件マスタを黙って読み込む
 
 /* ================= PWA ================= */
