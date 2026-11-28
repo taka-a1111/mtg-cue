@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-28a -->
+<!-- BUILD_TAG: 2026-11-28b -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.43 / 会議カンペ（台本モード＋任意の文字起こし）Claude -->
+<!-- mtg_cue ver1.44 / 会議カンペ（台本モード＋任意の文字起こし）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -226,6 +226,18 @@ ul.chk label.done{opacity:.5;text-decoration:line-through}
 .recbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;margin-bottom:14px}
 .recbox>summary{cursor:pointer;padding:12px 0;font-size:15px;font-weight:700}
 body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.scriptmode #latestCard,body.scriptmode #keyCard,body.scriptmode #moneyCard,body.scriptmode #sumCard,body.scriptmode .logcard,body.scriptmode .card.mobile-only,body.scriptmode #btnDeep{display:none!important}
+/* ver1.44 資料・議事録 */
+.docs h2{display:flex;align-items:center;gap:8px}
+.docs h2 .sp{flex:1}
+.docs h2 a,.docs h2 button{font-size:12px;color:var(--accent);background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 9px;text-decoration:none}
+.docs .grp{font-size:12px;color:var(--muted);margin:10px 0 4px}
+.docs .grp:first-of-type{margin-top:2px}
+.docs a.it{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--panel2);margin-bottom:6px;color:var(--text);text-decoration:none;font-size:calc(15px*var(--k));line-height:1.45}
+.docs a.it .ic{flex:none;font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted);min-width:40px;text-align:center}
+.docs a.it .nm{flex:1;min-width:0;word-break:break-all}
+.docs a.it .dt{flex:none;font-size:11px;color:var(--muted)}
+.docs .empty{font-size:13px;color:var(--muted)}
+.qa .a a,.memosec .b a{color:var(--accent);word-break:break-all}
 .foot{font-size:11px;color:var(--muted);margin-top:24px;text-align:center}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#000c;color:#fff;
   padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:20;max-width:90%}
@@ -267,6 +279,11 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
     <div class="card" id="askCard">
       <h2>相手の質問に答える</h2>
       <div class="askrow"><input id="askQ" placeholder="相手の質問を一言で（例：WAFって何ですか）" enterkeyhint="send" autocomplete="off"><button id="btnAsk">答えを出す</button></div>
+    </div>
+
+    <div class="card docs" id="docsCard" style="display:none">
+      <h2>資料・議事録<span class="sp"></span><button id="btnDocsReload">更新</button><a id="docsFolder" href="#" target="_blank" rel="noopener" style="display:none">フォルダ</a></h2>
+      <div id="docsList"><div class="empty">案件を選ぶと、資料と議事録がここに出ます</div></div>
     </div>
 
     <div class="card expert" id="expertCard" style="display:none">
@@ -420,7 +437,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.43 / BUILD_TAG 2026-11-28a</div>
+  <div class="foot">mtg_cue ver1.44 / BUILD_TAG 2026-11-28b</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -467,7 +484,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-28a");
+console.log("BUILD_TAG: 2026-11-28b");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -574,7 +591,7 @@ async function fetchCasesRaw(quiet){
     try{ d=await gasGet("cases");src="GAS"; }
     catch(e2){ if(!quiet)toast("案件一覧を取得できません: "+String(e2.message||e2).slice(0,60)); logd("cases error",String(e2.message||e2)); return false; }
   }
-  renderCases(d.cases||[]);cfg=S.save();
+  renderCases(d.cases||[]);cfg=S.save();if(typeof refreshDocs==="function")refreshDocs(false);
   casesToday=d.today||null;
   if(!quiet)toast(`案件を${caseList.length}件読み込みました（${src}）`);
   logd("cases",caseList.length,src,d.updated||"");
@@ -672,12 +689,14 @@ function renderScript(){
   const qa=secs.find(x=>/想定/.test(x.h)&&/問答|質問/.test(x.h));
   const pairs=qa?parseQA(qa.b):[];
   $("qaCard").style.display=pairs.length?"":"none";
-  $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${esc(p.a||"（答えの記載なし）")}</div></details>`).join("");
+  $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${linkify(p.a||"（答えの記載なし）")}</div></details>`).join("");
   applyQaFilter();
   const rest=secs.filter(x=>x!==ck&&!(x===qa&&pairs.length));
   $("memoCard").style.display=rest.length?"":"none";
-  $("memoSecs").innerHTML=rest.map(x=>`<details class="${CALL_WARN.test(x.h)?"warn":""}"${/注意/.test(x.h)?" open":""}><summary>${esc(x.h)}</summary><div class="b">${esc(x.b||"（記載なし）")}</div></details>`).join("");
+  refreshDocs(false);                                         // ver1.44
+  $("memoSecs").innerHTML=rest.map(x=>`<details class="${CALL_WARN.test(x.h)?"warn":""}"${/注意/.test(x.h)?" open":""}><summary>${esc(x.h)}</summary><div class="b">${linkify(x.b||"（記載なし）")}</div></details>`).join("");
 }
+function linkify(t){return esc(t).replace(/https?:\/\/[^\s<>"'）」、。]+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}   // ver1.44
 function applyQaFilter(){
   const ws=$("qaFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   for(const d of $("qaList").querySelectorAll("details")){
@@ -687,6 +706,61 @@ function applyQaFilter(){
 }
 $("qaFilter").oninput=applyQaFilter;
 $("chkList").onchange=e=>{const i=+e.target.dataset.i;if(isNaN(i))return;chkState[i]=e.target.checked;e.target.closest("label").classList.toggle("done",e.target.checked);saveChecks();updChkCount()};
+/* ---- ver1.44 資料・議事録：案件ごとのドライブのフォルダ（GAS action=files）と案件マスタG列のリンク ---- */
+const docsCache={};let docsTimer=null,docsReq=0;
+function docKind(f){
+  const m=f.mime||"";
+  if(f.minutes)return ["議事録","議事録"];
+  if(/audio/.test(m))return ["音声","資料"];
+  if(/video/.test(m))return ["動画","資料"];
+  if(/document/.test(m))return ["文書","資料"];
+  if(/spreadsheet/.test(m))return ["表","資料"];
+  if(/presentation/.test(m))return ["スライド","資料"];
+  if(/pdf/.test(m))return ["PDF","資料"];
+  if(/image/.test(m))return ["画像","資料"];
+  if(/text/.test(m))return ["テキスト","資料"];
+  return ["ファイル","資料"];
+}
+function caseLinks(key){
+  const c=caseList.find(x=>x.key===key);if(!c||!c.links)return [];
+  return String(c.links).split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{
+    const m=l.match(/https?:\/\/\S+/);if(!m)return null;
+    const name=l.replace(m[0],"").replace(/[：:\s　]+$/,"").trim();
+    return {name:name||m[0],url:m[0]};
+  }).filter(Boolean);
+}
+function fmtMD(ts){const d=new Date(ts);return `${d.getMonth()+1}/${d.getDate()}`}
+function renderDocs(key,d){
+  const box=$("docsList"),links=caseLinks(key);
+  const files=(d&&d.files)||[];
+  const mins=files.filter(f=>f.minutes),others=files.filter(f=>!f.minutes);
+  const item=(url,ic,name,dt)=>`<a class="it" href="${esc(url)}" target="_blank" rel="noopener"><span class="ic">${esc(ic)}</span><span class="nm">${esc(name)}</span>${dt?`<span class="dt">${esc(dt)}</span>`:""}</a>`;
+  let h="";
+  if(mins.length)h+=`<div class="grp">議事録</div>`+mins.map(f=>item(f.url,"議事録",f.name,fmtMD(f.updated))).join("");
+  if(others.length)h+=`<div class="grp">資料・音声</div>`+others.map(f=>item(f.url,docKind(f)[0],(f.path?f.path+"/":"")+f.name,fmtMD(f.updated))).join("");
+  if(links.length)h+=`<div class="grp">リンク</div>`+links.map(l=>item(l.url,"リンク",l.name,"")).join("");
+  if(!h)h=`<div class="empty">${d&&d.error?"資料を読めませんでした："+esc(d.error):"この案件の資料・議事録はまだありません"}</div>`;
+  box.innerHTML=h;
+  const fa=$("docsFolder");if(d&&d.folderUrl){fa.href=d.folderUrl;fa.style.display=""}else fa.style.display="none";
+}
+function docsKey(){                                          // 案件なしのときに設定欄の先頭の案件を出さない
+  const t=$("topCase").value;if(t)return t;
+  const c=caseList.find(x=>x.key===$("caseSel").value);
+  return c&&(c.memo||"")===$("memo").value?c.key:"";
+}
+async function refreshDocs(force){
+  const key=docsKey();
+  if(!cfg.gasUrl){$("docsCard").style.display="none";return}
+  $("docsCard").style.display="";
+  if(!key){$("docsList").innerHTML='<div class="empty">案件を選ぶと、資料と議事録がここに出ます</div>';$("docsFolder").style.display="none";return}
+  const c=docsCache[key];
+  if(c)renderDocs(key,c.d);else $("docsList").innerHTML='<div class="empty">読み込み中…</div>';
+  if(!force&&c&&Date.now()-c.at<60000)return;
+  const my=++docsReq;
+  try{const d=await gasGet("files",{key});docsCache[key]={at:Date.now(),d};if(my===docsReq&&docsKey()===key)renderDocs(key,d)}
+  catch(e){logd("docs error",String(e.message||e));if(my===docsReq&&docsKey()===key)renderDocs(key,c?c.d:{error:String(e.message||e).slice(0,60)})}
+}
+$("btnDocsReload").onclick=()=>refreshDocs(true);
 function askManual(){
   const q=$("askQ").value.trim();
   if(!q){toast("相手の質問を入れてください");return}
@@ -893,14 +967,14 @@ async function saveToDrive(reason){
   if(entries.length<3&&!minutesText)return;
   if(!cfg.gasUrl)return;                                    // ver1.31 自動ダウンロードはしない（スマホで画面が切り替わるため）
   if(driveBusy)return;driveBusy=true;
-  const payload={token:cfg.gasToken||"",id:String(startedAt||t0),title:sessionTitle(),startedAt:startedAt||Date.now(),elapsed:t0?Date.now()-t0:0,
+  const payload={token:cfg.gasToken||"",caseKey:docsKey()||"",id:String(startedAt||t0),title:sessionTitle(),startedAt:startedAt||Date.now(),elapsed:t0?Date.now()-t0:0,
     summary:summaryPts,minutes:minutesText,memo:cfg.memo,
     tags:tags.map(x=>`[${stamp(x.t)}] ${x.kind==="request"?"依頼":"決定確認"}: ${x.text}`).join("\n"),
     transcript:recText||entries.map(e=>`[${stamp(e.t)}] ${e.role==="self"?"自分":"相手"}: ${e.text}`).join("\n")};
   try{
     const r=await fetch(cfg.gasUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
     const d=await r.json();
-    if(d.ok){toast("ドライブに保存しました"+(reason?"（"+reason+"）":""));logd("drive ok",d.name)}
+    if(d.ok){toast("ドライブに保存しました"+(reason?"（"+reason+"）":""));logd("drive ok",d.name);if(reason==="minutes")setTimeout(()=>refreshDocs(true),1500)}
     else{driveFail("ドライブ保存に失敗: "+(d.error||"").slice(0,60));logd("drive error",d.error)}
   }catch(e){driveFail("ドライブ保存に失敗（URLか公開設定を確認）");logd("drive fetch error",String(e))}
   driveBusy=false;
@@ -1366,6 +1440,9 @@ function placeCards(){
   const qa=$("qaCard");                                      // ver1.43 PCの台本モードは、確認したいこと・前提メモを右に置く
   if(pc&&document.body.classList.contains("scriptmode")){for(const id of ["checkCard","memoCard"])side.appendChild($(id))}
   else{qa.parentNode.insertBefore($("checkCard"),qa);qa.parentNode.insertBefore($("memoCard"),qa.nextSibling)}
+  const dc=$("docsCard");                                    // ver1.44 資料・議事録
+  if(pc&&document.body.classList.contains("scriptmode"))side.insertBefore(dc,side.firstChild);
+  else $("askCard").parentNode.insertBefore(dc,$("askCard").nextSibling);
 }
 pcMQ.addEventListener?pcMQ.addEventListener("change",placeCards):pcMQ.addListener(placeCards);
 placeCards();layoutReady=true;
