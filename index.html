@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-28c -->
+<!-- BUILD_TAG: 2026-11-28d -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.45 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.46 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.45 / BUILD_TAG 2026-11-28c</div>
+  <div class="foot">mtg_cue ver1.46 / BUILD_TAG 2026-11-28d</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-28c");
+console.log("BUILD_TAG: 2026-11-28d");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -538,7 +538,7 @@ let caseList=[];
 let loadedMemo="", memoCheckAt=0, memoFailToastAt=0, starting=false, casesInflight=null;   // ver1.42 前提メモの読み直し
 function renderCases(list){
   caseList=Array.isArray(list)?list:[];
-  const opts=caseList.map(c=>`<option value="${esc(c.key)}">${esc(c.name||c.key)}</option>`).join("");
+  const opts=caseList.filter(c=>!String(c.key).startsWith("_")).map(c=>`<option value="${esc(c.key)}">${esc(c.name||c.key)}</option>`).join("");   // ver1.46 _common は共通の設定
   for(const id of ["caseSel","topCase"]){
     const sel=$(id),prev=sel.value;
     sel.innerHTML=(id==="topCase"?'<option value="">案件なし</option>':"")+(opts||(id==="caseSel"?'<option value="">（未取得）</option>':""));
@@ -683,6 +683,7 @@ function renderScript(){
   updChkCount();
   const qa=secs.find(x=>/想定/.test(x.h)&&/問答|質問/.test(x.h));
   const pairs=qa?parseQA(qa.b):[];
+  {const it=curIntro();if(it&&!pairs.some(p=>/自己紹介/.test(p.q)))pairs.unshift({q:"自己紹介をお願いします。",a:it})}   // ver1.46
   $("qaCard").style.display=pairs.length?"":"none";
   $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${linkify(p.a||"（答えの記載なし）")}</div></details>`).join("");
   applyQaFilter();
@@ -756,6 +757,23 @@ async function refreshDocs(force){
   catch(e){logd("docs error",String(e.message||e));if(my===docsReq&&docsKey()===key)renderDocs(key,c?c.d:{error:String(e.message||e).slice(0,60)})}
 }
 $("btnDocsReload").onclick=()=>refreshDocs(true);
+/* ---- ver1.46 自己紹介：どの案件でも想定問答の先頭に出し、相手に頼まれたら黄色い枠にすぐ出す ---- */
+function introFor(key){
+  const c=caseList.find(x=>x.key==="_common");if(!c||!c.memo)return "";
+  const secs=memoSections(c.memo);
+  const hit=(key&&secs.find(x=>x.h==="自己紹介："+key||x.h==="自己紹介:"+key))||secs.find(x=>x.h==="自己紹介");
+  return hit?hit.b.trim():"";
+}
+function curIntro(){return introFor(docsKey())}
+const INTRO_ASK_RE=/(自己紹介|ご紹介|ご経歴|経歴|ご自身のこと|プロフィール).{0,25}(お願い|いただけ|頂け|してもら|してくだ|聞かせ|教え|伺|可能|改め)/;
+function isIntroAsk(text){const t=String(text);return INTRO_ASK_RE.test(t)&&!/(紹介|経歴)[^。？?]{0,12}ありがとう/.test(t)}   // 「ご紹介ありがとうございます」では出さない
+function showIntroCue(){
+  const it=curIntro();if(!it)return false;
+  const ss=it.split(/(?<=[。！？])/).map(x=>x.trim()).filter(Boolean);
+  const r={needs_reply:true,say:[ss[0]||it],more:ss.slice(1),intro:true};
+  presentCue(r,++cueGen,false);lastCueAt=Date.now();logd("自己紹介を表示");
+  return true;
+}
 function askManual(){
   const q=$("askQ").value.trim();
   if(!q){toast("相手の質問を入れてください");return}
@@ -834,7 +852,7 @@ function pickCaseFromTranscript(){
   if(Date.now()>autoPickUntil){autoPickDone=true;return}
   const hay=entries.filter(e=>e.role==="other").map(e=>e.text).join(" ").toLowerCase();
   if(hay.length<15)return;
-  const scored=caseList.map(c=>{
+  const scored=caseList.filter(c=>!String(c.key).startsWith("_")).map(c=>{
     const words=String(c.match||c.name).split(/[,、\s]+/).map(w=>w.trim().toLowerCase()).filter(w=>w.length>=2);
     return {c,hit:words.filter(w=>hay.indexOf(w)>=0).length};
   }).sort((a,b)=>b.hit-a.hit);
@@ -1266,6 +1284,7 @@ const AIZUCHI_RE=/^(?:はい|ええ|うん|ふん|へえ|ほう|あ+|え+|えっ
 function isAizuchi(text){const s=String(text).replace(/[\s、。,.!?！？…ー〜「」]/g,"");return s.length>0&&s.length<=24&&AIZUCHI_RE.test(s)}
 const QEND_RE=/(?:[^と]か|かね|かな|でしょう|ください)[。.？?！!]*$|[？?]$/;   // 質問で終わっていれば、間を待たずにカンペを作る
 function wantCue(text){
+  if(isIntroAsk(text)&&showIntroCue())return false;          // ver1.46 自己紹介を頼まれたらAIを待たずに出す
   if(isAizuchi(text)&&curCue&&curCue.need&&Date.now()-curCue.shownAt<30000){logd("相槌のためカンペを据え置き",String(text).slice(0,20));return false}
   return true;
 }
@@ -1694,7 +1713,9 @@ function startWarmTimer(){clearInterval(warmTimer);warmTimer=setInterval(()=>{
 // 可変の指示文は必ずその後ろに置く（キャッシュは先頭からの一致で効くため）。
 function sysWithMemo(instr){
   const kt=(cfg.keyterms||"").trim();
+  const it=curIntro();
   const memo="【前提メモ】\n"+(cfg.memo||"（なし）")
+    +(it&&!/自己紹介/.test(cfg.memo||"")?"\n\n【自己紹介（聞かれたらこの内容で話す。ここにない経歴や数字は足さない）】\n"+it:"")   // ver1.46
     +(kt?"\n\n【この会議に出てくる固有名詞・用語。書き起こしの誤変換はこの語に直す】\n"+kt:"");
   return [{type:"text",text:memo,cache_control:{type:"ephemeral"}},{type:"text",text:instr,cache_control:{type:"ephemeral"}}];   // ver1.37 指示文も固定なのでキャッシュする
 }
