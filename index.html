@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-28b -->
+<!-- BUILD_TAG: 2026-11-28c -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.44 / 会議カンペ（台本モード＋任意の文字起こし）Claude -->
+<!-- mtg_cue ver1.45 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -370,9 +370,6 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
       <button data-v="pc">PC：共有の音声で拾う</button>
     </div>
     <small id="modeHint"></small></div>
-  <div class="f"><label>会議中の使い方</label>
-    <div class="seg" id="listenSeg"><button data-v="off">台本だけ（文字起こししない）</button><button data-v="on">文字起こしもする（自動カンペ）</button></div>
-    <small>台本だけ：確認したいこと・想定問答・前提メモを見ながら話し、質問欄で答えを出します。記録はGoogleレコーダーで取り、会議の後に文字起こしを議事録の画面に貼ります。文字起こしもする：相手の声を聞き取り、カンペを自動で出します。</small></div>
   <div class="f"><label>カンペの文字の大きさ</label>
     <div class="seg" id="fsSeg"><button data-v="std">標準</button><button data-v="lg">大</button><button data-v="xl">特大</button></div>
     <small>押すとすぐ変わります。この端末にだけ保存されます。</small></div>
@@ -437,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.44 / BUILD_TAG 2026-11-28b</div>
+  <div class="foot">mtg_cue ver1.45 / BUILD_TAG 2026-11-28c</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -484,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-28b");
+console.log("BUILD_TAG: 2026-11-28c");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -531,9 +528,7 @@ let curChat="off";                                          // ver1.31 雑談ス
 function setChat(v){curChat=v;[...$("chatSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===v))}
 $("chatSeg").onclick=e=>{const b=e.target.closest("button");if(b)setChat(b.dataset.v)};
 let curListen="off",layoutReady=false;                      // ver1.43 会議中の使い方（off＝台本だけ）
-function setListen(v){curListen=v==="on"?"on":"off";[...$("listenSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===curListen));
-  document.body.classList.toggle("scriptmode",curListen!=="on");if(layoutReady)placeCards()}
-$("listenSeg").onclick=e=>{const b=e.target.closest("button");if(b)setListen(b.dataset.v)};
+function setListen(){curListen="on";document.body.classList.remove("scriptmode");if(layoutReady)placeCards()}   // ver1.45 いつも文字起こししてカンペを出す（「台本だけ」は切り替え忘れでカンペが出ないため廃止）
 let curExp="on";                                           // ver1.33 専門の質問への答え
 function setExp(v){curExp=v;[...$("expSeg").children].forEach(b=>b.classList.toggle("on",b.dataset.v===v))}
 $("expSeg").onclick=e=>{const b=e.target.closest("button");if(b)setExp(b.dataset.v)};
