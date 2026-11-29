@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-28d -->
+<!-- BUILD_TAG: 2026-11-29a -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.46 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.47 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.46 / BUILD_TAG 2026-11-28d</div>
+  <div class="foot">mtg_cue ver1.47 / BUILD_TAG 2026-11-29a</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-28d");
+console.log("BUILD_TAG: 2026-11-29a");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -1671,7 +1671,7 @@ function cueInstr(kind){return `あなたはオンライン商談中の「自分
 ・前提メモの希望条件と話し方に従う。数字や条件は前提メモの内容から外れない
 ・金額・日付・件数・期限などの数字は、前提メモか会話の書き起こしに出てきたものをそのまま使う。足し算や掛け算をして新しい数字を作らない
 ・前提メモにない数字を求められたら、数字を言わずに「確認のうえ、本日中にメールでご回答します」と返す案にする。概算やおおよその額も言わない
-・案件についての事実（相手の会社・依頼の中身・自分の状況や実績）は、会話に出ていないものを作らない
+・案件についての事実（相手の会社・依頼の中身・自分の状況や実績）は、前提メモと会話に出ていないものを作らない\n・自分の経歴・実績（担当した業種や業界、社数、年数、成果、使ったツール、関わった案件の例）は、前提メモ（応募文で伝えている自分のこと・自己紹介）に書かれたものだけを、書かれた言い方で使う。書かれていない業種名や事例を並べない。足りないときは経験を挙げずに、進め方や考え方で答える（例：業種を問わず、まず質問セットで現状を測ってから入ります）
 ・専門知識の質問には、一般に確立した知識で結論を先に答えてよい。ただし自分の経験や実績として語らない（実績は前提メモにあるものだけ）。前提メモに想定問答があればそれを優先する
 ・前提メモに「未着」「未定」「未決」「保留」「未確定」と書かれている項目を、「届いている」「済み」「完了」「進めている」「決まった」と言い換えない。前提メモの記載を最優先し、会話でそれが覆っていなければ、書かれているとおりに答える
 ・自分側の状況（依頼を受け取ったか、着手したか、納品したか、決まったか）は、前提メモか会話に出てきたことだけを言う。出ていなければ断定せず、確認して折り返す言い方にする
@@ -1749,7 +1749,8 @@ function parseCueLines(txt){
     const v=m[2].replace(/^(なし|不要|null)$/,"");
     if(m[1]==="返答")r.needs_reply=!/不要/.test(m[2]);
     else if(m[1]==="一言")r.say[0]=v;else if(m[1]==="別案")r.say[1]=v;
-    else if(m[1]==="続き"){const w=v.replace(/^[0-9０-９①-⑨][\.．、)）]?\s*/,"");if(w&&r.more.length<4)r.more.push(w)}   // ver1.36 一言のあとに続けて話す中身
+    else if(m[1]==="続き"){const w=v.replace(/^(?:[0-9０-９]{1,2}[\.．、)）]|[①-⑨])\s*/,"");   // ver1.47 番号の後に記号があるときだけ消す（記号なしの「20社」の2を消していた）
+      if(w&&r.more.length<4)r.more.push(w)}   // ver1.36 一言のあとに続けて話す中身
     else if(m[1]==="専門")r.expert=/^要/.test(m[2]);
     else if(m[1]==="意図")r.intent=v;else if(m[1]==="確認")r.ask=v;else if(m[1]==="注意")r.flag=v;}
   return r;
