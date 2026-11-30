@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-30c -->
+<!-- BUILD_TAG: 2026-12-01a -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.50 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.51 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.50 / BUILD_TAG 2026-11-30c</div>
+  <div class="foot">mtg_cue ver1.51 / BUILD_TAG 2026-12-01a</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-30c");
+console.log("BUILD_TAG: 2026-12-01a");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -492,7 +492,7 @@ const DEFAULT_MEMO =
 話し方：丁寧だが簡潔に。即答できないことは「持ち帰って整理して返信する」と言う。`;
 
 const $=id=>document.getElementById(id);
-let qaCur=[];                                               // ver1.49 即答に使う想定問答（renderScript が入れる）
+let qaCur=[],lastInstant=null;                                               // ver1.49 即答に使う想定問答（renderScript が入れる）
 const S={
   load(){const s=JSON.parse(localStorage.getItem("mc_settings")||"{}");
     $("dgKey").value=s.dgKey||""; $("oaKey").value=s.oaKey||""; $("aKey").value=s.aKey||""; setStt(s.stt||"deepgram"); $("dgModel").value=s.dgModel||"nova-3|multi";
@@ -785,18 +785,19 @@ function selfQaFor(key){
   return hit?hit.b.trim():"";
 }
 function curSelfQa(){return selfQaFor(docsKey())}
-const PAST_ASK_RE=/(過去|これまで|今まで|以前|前職|ほか|他).{0,15}(案件|事例|実績|お仕事|仕事|取引|経験|担当|支援|クライアント)|(実績|事例|成果|結果|数字|数値|伸び|改善).{0,20}(教え|聞かせ|伺|あります|あれば|お持ち|具体|どれ|どの|いかが|いくつ|何)|具体的な?(数字|数値|事例|実績|成果|結果|例)|(どれくらい|どのくらい|どの程度|どれほど).{0,8}(伸び|増え|上が|改善|変わ|成果)|数字で|数値で|何[%％]|何倍/;
+const PAST_ASK_RE=/(過去|これまで|今まで|以前|前職)(の|に|で|は)?.{0,15}(案件|事例|実績|お仕事|取引|経験|担当|支援|クライアント)|(実績|事例).{0,20}(教え|聞かせ|伺|あります|あれば|お持ち|具体|どんな|どの|いかが|いくつ)|具体的な?(数字|数値|事例|実績|成果)|(どれくらい|どのくらい|どの程度|どれほど|何[%％]|何倍).{0,8}(伸びた|伸ばした|伸ばせた|増えた|増やした|上がった|上げた|改善した|改善され|変わった)|(成果|結果|数字)[はをが]?.{0,10}(出た|出せた|出され(た|まし)|出し(た|まし)|上げ(た|まし)|残し(た|まし)|あげ(た|まし))/;   // ver1.51 未来の話（改善の結果はどのくらいで出るか等）を実績の質問と取り違えない
 function isPastAsk(text){return PAST_ASK_RE.test(String(text))}
 /* ---- ver1.49 速さ：想定問答に近い質問・実績の質問は、AIを待たずに黄色い枠へ出す（qaCur は先頭で宣言） ---- */
 const QA_SYN=[[/サーチコンソール|サチコ/g,"searchconsole"],[/クロードコード|クラウドコード/g,"claudecode"],[/クロード/g,"claude"],[/チャットGPT|チャットジーピーティー/gi,"chatgpt"],[/ジェミニ/g,"gemini"],[/グーグル/g,"google"],[/エルエルエムオー/g,"llmo"]];
-const QA_NORM=s=>QA_SYN.reduce((t,[re,w])=>t.replace(re,w),String(s).toLowerCase()).replace(/[\s、。,.!?！？…「」『』（）()・：:]/g,"").replace(/(でしょうか|ですか|ますか|ませんか|のか|か|ください|いただけますか|教えて|ですよね|よね|ね)$/,"");
+const QA_NORM=s=>QA_SYN.reduce((t,[re,w])=>t.replace(re,w),String(s).toLowerCase()).replace(/[\s、。,!?！？…「」『』（）()・：:]+/g,"|").replace(/^\|+|\|+$/g,"").replace(/(でしょうか|ですか|ますか|ませんか|のか|か|ください|いただけますか|教えて|ですよね|よね|ね)$/,"");
 const QA_STOP=new Set(["ので","です","ます","すか","って","でし","しょ","ょう","うか","んで","すね","いう","てい","いる","ある","する"]);
-function qaBigrams(s){const a=new Set();for(let i=0;i<s.length-1;i++){const x=s.slice(i,i+2);if(!QA_STOP.has(x))a.add(x)}return a}
+function qaBigrams(s){const a=new Set();s=String(s).replace(/[a-z0-9][a-z0-9._-]*/g,w=>{a.add("#"+w);return "|"});   // ver1.51 英字の語は1語で数える（ChatGPT が6組に化けない）
+  for(let i=0;i<s.length-1;i++){const x=s.slice(i,i+2);if(!x.includes("|")&&!QA_STOP.has(x)&&!/^[\u3041-\u309f]{2}$/.test(x))a.add(x)}return a}   // ver1.51 ひらがなだけの組（どれくらい・ですか等）は数えない
 function qaMatch(text){
-  const A=qaBigrams(QA_NORM(text));if(A.size<4||!qaCur.length)return null;
-  const sc=qaCur.map(p=>{const B=qaBigrams(QA_NORM(p.q));let c=0;for(const x of B)if(A.has(x))c++;return {p,c,cov:B.size?c/B.size:0}}).sort((x,y)=>y.cov-x.cov);
+  const A=qaBigrams(QA_NORM(text));if(A.size<2||!qaCur.length)return null;
+  const sc=qaCur.map(p=>{const B=qaBigrams(QA_NORM(p.q));let c=0;for(const x of B)if(A.has(x))c++;return {p,c,B:B.size,cov:B.size?c/B.size:0}}).sort((x,y)=>y.cov-x.cov);
   const b=sc[0],n=sc[1];
-  if(b.cov>=0.4&&b.c>=5&&(!n||b.cov-n.cov>=0.1))return b.p;   // 近いものが2つあるときは出さない（取り違え防止）
+  if(b.c>=2&&b.cov>=(b.c>=3?0.5:0.6)&&b.c/A.size>=0.25&&(!n||b.cov-n.cov>=0.15))return b.p;   // ver1.51 質問の側と発言の側の両方で重なりを見る   // 近いものが2つあるときは出さない（取り違え防止）
   return null;
 }
 function isQuestion(text){const t=String(text).trim();return t.length>=6&&(ASK_RE.test(t)||QEND_RE.test(t))}
@@ -812,6 +813,8 @@ function showInstantCue(text){
   if(isPastAsk(text)){const ac=curAch();if(ac){r=cueFromText(ac.split("\n").filter(l=>!/^[（(]/.test(l.trim())).join("\n"),3);tag="実績"}}
   if(!r){const p=qaMatch(text);if(p){r=cueFromText(p.a,4);tag="想定問答："+p.q.slice(0,20)}}
   if(!r)return false;
+  if(lastInstant&&lastInstant.say===r.say[0]&&Date.now()-lastInstant.at<120000){logd("同じ即答は出さずAIのカンペを待つ",tag);return false}   // ver1.51 同じ即答を繰り返さない
+  lastInstant={say:r.say[0],at:Date.now()};
   r.instant=true;presentCue(r,++cueGen,true,true);lastCueAt=Date.now();logd("即答を表示",tag);
   return true;
 }
@@ -1126,7 +1129,7 @@ async function start0(){
   }
   if(staleSession&&entries.length)toast("前回は別の日の記録のため、新しい会議として始めます");
   warmCache();                                               // ver1.37 タブを選んでいる間に読み込みを済ませる
-  if(!resume){archiveSession();staleSession=false;minutesText="";recText="";entries=[];selfSpk=null;calChars={};calibrating=false;calDone=true;summaryPts=[];lastCueAt=0;cueDirty=false;lastNote=null;tags=[];jevLog=[];latLog=[];moneyLog=[];keyPins=[];renderMoney();renderKeys();lastOtherFinalAt=0;jevFails=0;jevOffThisSession=false;startedAt=Date.now();clearSession();resetUI();}
+  if(!resume){archiveSession();staleSession=false;minutesText="";recText="";entries=[];selfSpk=null;calChars={};calibrating=false;calDone=true;summaryPts=[];lastCueAt=0;lastInstant=null;cueDirty=false;lastNote=null;tags=[];jevLog=[];latLog=[];moneyLog=[];keyPins=[];renderMoney();renderKeys();lastOtherFinalAt=0;jevFails=0;jevOffThisSession=false;startedAt=Date.now();clearSession();resetUI();}
   else{calibrating=false;calDone=true;}
   try{
     if(cfg.mode==="pc"){
@@ -1666,6 +1669,7 @@ function presentCue(r,gen,final,force){
     curCue.need=r.needs_reply!==false;curCue.holdMs=cueHoldMs(r);showNote(r,false,false,final);return}
   const sameTrig=curCue&&curCue.trig!=null&&curCue.trig===lastOtherT();
   if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){pendCue={r,gen,final};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
+  if(curCue&&curCue.instant&&!sameTrig&&!curCue.pinned){pendCue=null;putCue(r,gen,final);return}     // ver1.51 相手がその後に話した内容へのカンペは、即答の読む時間を待たずに出す
   if(force&&!sameTrig&&!(curCue&&curCue.pinned)){pendCue=null;putCue(r,gen,final);return}            // ver1.49 相手の新しい質問への答えは待たせずに出す
   if(cueHeld()){pendCue={r,gen,final};renderNext();return}
   pendCue=null;putCue(r,gen,final);
