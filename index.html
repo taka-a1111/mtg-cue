@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-11-30a -->
+<!-- BUILD_TAG: 2026-11-30b -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.48 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.49 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.48 / BUILD_TAG 2026-11-30a</div>
+  <div class="foot">mtg_cue ver1.49 / BUILD_TAG 2026-11-30b</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-11-30a");
+console.log("BUILD_TAG: 2026-11-30b");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -492,6 +492,7 @@ const DEFAULT_MEMO =
 話し方：丁寧だが簡潔に。即答できないことは「持ち帰って整理して返信する」と言う。`;
 
 const $=id=>document.getElementById(id);
+let qaCur=[];                                               // ver1.49 即答に使う想定問答（renderScript が入れる）
 const S={
   load(){const s=JSON.parse(localStorage.getItem("mc_settings")||"{}");
     $("dgKey").value=s.dgKey||""; $("oaKey").value=s.oaKey||""; $("aKey").value=s.aKey||""; setStt(s.stt||"deepgram"); $("dgModel").value=s.dgModel||"nova-3|multi";
@@ -685,6 +686,7 @@ function renderScript(){
   const pairs=qa?parseQA(qa.b):[];
   {const ac=curAch();if(ac&&!pairs.some(p=>/過去の案件|実績/.test(p.q)))pairs.unshift({q:"これまでの実績・過去の案件を、具体的な数字で教えてください。",a:ac})}   // ver1.48
   {const it=curIntro();if(it&&!pairs.some(p=>/自己紹介/.test(p.q)))pairs.unshift({q:"自己紹介をお願いします。",a:it})}   // ver1.46
+  qaCur=pairs.filter(p=>!/自己紹介|具体的な数字で教えて/.test(p.q)&&p.a);   // ver1.49 即答の照合に使う
   $("qaCard").style.display=pairs.length?"":"none";
   $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${linkify(p.a||"（答えの記載なし）")}</div></details>`).join("");
   applyQaFilter();
@@ -776,13 +778,40 @@ function achFor(key){
 function curAch(){return achFor(docsKey())}
 const PAST_ASK_RE=/(過去|これまで|今まで|以前|前職|ほか|他).{0,15}(案件|事例|実績|お仕事|仕事|取引|経験|担当|支援|クライアント)|(実績|事例|成果|結果|数字|数値|伸び|改善).{0,20}(教え|聞かせ|伺|あります|あれば|お持ち|具体|どれ|どの|いかが|いくつ|何)|具体的な?(数字|数値|事例|実績|成果|結果|例)|(どれくらい|どのくらい|どの程度|どれほど).{0,8}(伸び|増え|上が|改善|変わ|成果)|数字で|数値で|何[%％]|何倍/;
 function isPastAsk(text){return PAST_ASK_RE.test(String(text))}
+/* ---- ver1.49 速さ：想定問答に近い質問・実績の質問は、AIを待たずに黄色い枠へ出す（qaCur は先頭で宣言） ---- */
+const QA_NORM=s=>String(s).replace(/[\s、。,.!?！？…「」『』（）()・：:]/g,"").replace(/(でしょうか|ですか|ますか|ませんか|のか|か|ください|いただけますか|教えて|ですよね|よね|ね)$/,"");
+const QA_STOP=new Set(["ので","です","ます","すか","って","でし","しょ","ょう","うか","んで","すね","いう","てい","いる","ある","する"]);
+function qaBigrams(s){const a=new Set();for(let i=0;i<s.length-1;i++){const x=s.slice(i,i+2);if(!QA_STOP.has(x))a.add(x)}return a}
+function qaMatch(text){
+  const A=qaBigrams(QA_NORM(text));if(A.size<4||!qaCur.length)return null;
+  const sc=qaCur.map(p=>{const B=qaBigrams(QA_NORM(p.q));let c=0;for(const x of B)if(A.has(x))c++;return {p,c,cov:B.size?c/B.size:0}}).sort((x,y)=>y.cov-x.cov);
+  const b=sc[0],n=sc[1];
+  if(b.cov>=0.4&&b.c>=5&&(!n||b.cov-n.cov>=0.1))return b.p;   // 近いものが2つあるときは出さない（取り違え防止）
+  return null;
+}
+function isQuestion(text){const t=String(text).trim();return t.length>=6&&(ASK_RE.test(t)||QEND_RE.test(t))}
+function lastOtherT(){for(let i=entries.length-1;i>=0;i--)if(entries[i].role==="other")return entries[i].t;return null}
+function cueFromText(txt,maxMore){                          // 話す文（です・ます）と、自分への注意書き（〜と添える。〜は持ち帰る。）を分ける
+  const ss=String(txt).split(/(?<=[。！？\n])/).map(x=>x.trim()).filter(Boolean);
+  const spoken=ss.filter(x=>/(す|た|ん|さい|せ)[。！？]?$|[？?]$/.test(x)),note=ss.filter(x=>!spoken.includes(x));
+  const use=spoken.length?spoken:ss;
+  return {needs_reply:true,say:[use[0]||String(txt)],more:use.slice(1,1+(maxMore||4)),flag:note.join(" ")||""};
+}
+function showInstantCue(text){
+  let r=null,tag="";
+  if(isPastAsk(text)){const ac=curAch();if(ac){r=cueFromText(ac.split("\n").filter(l=>!/^[（(]/.test(l.trim())).join("\n"),3);tag="実績"}}
+  if(!r){const p=qaMatch(text);if(p){r=cueFromText(p.a,4);tag="想定問答："+p.q.slice(0,20)}}
+  if(!r)return false;
+  r.instant=true;presentCue(r,++cueGen,true,true);lastCueAt=Date.now();logd("即答を表示",tag);
+  return true;
+}
 const INTRO_ASK_RE=/(自己紹介|ご紹介|ご経歴|経歴|ご自身のこと|プロフィール).{0,25}(お願い|いただけ|頂け|してもら|してくだ|聞かせ|教え|伺|可能|改め)/;
 function isIntroAsk(text){const t=String(text);return INTRO_ASK_RE.test(t)&&!/(紹介|経歴)[^。？?]{0,12}ありがとう/.test(t)}   // 「ご紹介ありがとうございます」では出さない
 function showIntroCue(){
   const it=curIntro();if(!it)return false;
   const ss=it.split(/(?<=[。！？])/).map(x=>x.trim()).filter(Boolean);
-  const r={needs_reply:true,say:[ss[0]||it],more:ss.slice(1),intro:true};
-  presentCue(r,++cueGen,false);lastCueAt=Date.now();logd("自己紹介を表示");
+  const r={needs_reply:true,say:[ss[0]||it],more:ss.slice(1),intro:true,instant:true};
+  presentCue(r,++cueGen,false,true);lastCueAt=Date.now();logd("自己紹介を表示");
   return true;
 }
 function askManual(){
@@ -1296,6 +1325,8 @@ function isAizuchi(text){const s=String(text).replace(/[\s、。,.!?！？…ー
 const QEND_RE=/(?:[^と]か|かね|かな|でしょう|ください)[。.？?！!]*$|[？?]$/;   // 質問で終わっていれば、間を待たずにカンペを作る
 function wantCue(text){
   if(isIntroAsk(text)&&showIntroCue())return false;          // ver1.46 自己紹介を頼まれたらAIを待たずに出す
+  const inst=showInstantCue(text);                           // ver1.49 想定問答・実績はAIを待たずに出す
+  if(!inst&&curExp==="on"&&isQuestion(text)&&String(text).length>=12){const e=[...entries].reverse().find(x=>x.role==="other");if(e)runExpert(e,false,true)}   // ver1.49 専門の答えもカンペを待たずに作り始める
   if(isAizuchi(text)&&curCue&&curCue.need&&Date.now()-curCue.shownAt<30000){logd("相槌のためカンペを据え置き",String(text).slice(0,20));return false}
   return true;
 }
@@ -1605,6 +1636,7 @@ function cueHeld(){
   if(!curCue||!curCue.need)return false;
   if(curCue.pinned)return true;
   const age=Date.now()-curCue.shownAt;
+  if(curCue.instant&&age<curCue.holdMs)return true;         // ver1.49 即答（想定問答・実績・自己紹介）は読む時間のあいだ動かさない
   if(age<HOLD_GRACE)return false;                          // 出た直後は、相手がまだ話している途中なので差し替える
   return age<curCue.holdMs||(age<HOLD_MAX&&selfTalking());  // 読む時間のあいだと、自分が話しているあいだは動かさない
 }
@@ -1615,13 +1647,16 @@ function renderNext(){
   $("notePin").style.display=(curCue&&curCue.pinned)?"block":"none";
 }
 function putCue(r,gen,final){
-  curCue={gen,shownAt:Date.now(),need:r.needs_reply!==false,holdMs:cueHoldMs(r),pinned:false};
+  curCue={gen,shownAt:Date.now(),need:r.needs_reply!==false,holdMs:cueHoldMs(r),pinned:false,trig:lastOtherT(),instant:!!r.instant};
   if(!final)$("nNum").style.display="none";
   showNote(r,false,true,final);renderNext();
 }
-function presentCue(r,gen,final){
+function presentCue(r,gen,final,force){
   if(curCue&&curCue.gen===gen){                             // 表示中のカンペの続き
     curCue.need=r.needs_reply!==false;curCue.holdMs=cueHoldMs(r);showNote(r,false,false,final);return}
+  const sameTrig=curCue&&curCue.trig!=null&&curCue.trig===lastOtherT();
+  if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){pendCue={r,gen,final};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
+  if(force&&!sameTrig&&!(curCue&&curCue.pinned)){pendCue=null;putCue(r,gen,final);return}            // ver1.49 相手の新しい質問への答えは待たせずに出す
   if(cueHeld()){pendCue={r,gen,final};renderNext();return}
   pendCue=null;putCue(r,gen,final);
 }
@@ -1900,7 +1935,7 @@ setInterval(()=>{                                            // 読む時間が�
   if(pendCue&&!cueHeld())promoteCue();
   if(exPend&&!exHeld())promoteExpert();
 },300);
-async function runExpert(target,manual){
+async function runExpert(target,manual,early){
   if(!target)return;
   if(!manual&&lastExpertT===target.t)return;            // 同じ発言では1回だけ
   lastExpertT=target.t;
@@ -1909,6 +1944,7 @@ async function runExpert(target,manual){
   let shown=false;
   exWaiting=true;
   if(exCur)refreshExNext();                               // 表示中の答えは消さずに待つ
+  else if(early){}                                        // ver1.49 カンペより先に作り始めるときは、答えが出るまでカードを出さない
   else{$("expertCard").style.display="";$("exTopic").textContent="答えを準備中…";
     ["exAns","exConf"].forEach(i=>$(i).textContent="");$("exPts").innerHTML="";
     $("exLim").style.display="none";$("exAsk").style.display="none";}
@@ -1966,13 +2002,14 @@ async function runCue(){
   }
   if(!rec.text&&lastOther)rec.text=lastOther.text.slice(0,40);
   rec.model=useSmart?cfg.mSmart:cfg.mFast;
+  const qForce=!!(lastOther&&isQuestion(lastOther.text)&&!isAizuchi(lastOther.text));   // ver1.49
   try{
     lastCueCallAt=Date.now();
     const txt=await claudeStream(useSmart?cfg.mSmart:cfg.mFast,sysWithMemo(cueInstr(kind)),
 `【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(24)}`+(lastOther&&isPastAsk(lastOther.text)?"\n\n【念押し】相手は過去の案件・実績を具体的に聞いています。前提メモの実績から話題に近いものを選び、一言から期間・件数・前後の数字を入れて答えてください。進め方や考え方だけで答えないでください。":""),480,
       full=>{ if(ac.signal.aborted)return; const r=parseCueLines(full);
         if(r.expert&&curExp==="on"&&lastOther)runExpert(lastOther,false);   // ver1.34 カンペを書き終えるのを待たずに、専門の答えを作り始める
-        if(r.say[0]){ if(rec.first==null){rec.first=Date.now()-anchor;latLog.push(rec);renderLatLog();} presentCue(r,gen,false);shown=true;} },ac.signal);
+        if(r.say[0]){ if(rec.first==null){rec.first=Date.now()-anchor;latLog.push(rec);renderLatLog();} presentCue(r,gen,false,qForce);shown=true;} },ac.signal);
     if(!ac.signal.aborted){
       if(rec.first==null){rec.first=Date.now()-anchor;latLog.push(rec);}
       rec.done=Date.now()-anchor;renderLatLog();
