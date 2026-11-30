@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-01a -->
+<!-- BUILD_TAG: 2026-12-01b -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.51 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.52 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.51 / BUILD_TAG 2026-12-01a</div>
+  <div class="foot">mtg_cue ver1.52 / BUILD_TAG 2026-12-01b</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-01a");
+console.log("BUILD_TAG: 2026-12-01b");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -687,7 +687,8 @@ function renderScript(){
   {const sq=curSelfQa();if(sq)pairs.unshift(...parseQA(sq).filter(x=>!pairs.some(p=>p.q===x.q)))}   // ver1.50 自分のことの問答
   {const ac=curAch();if(ac&&!pairs.some(p=>/過去の案件|実績/.test(p.q)))pairs.unshift({q:"これまでの実績・過去の案件を、具体的な数字で教えてください。",a:ac})}   // ver1.48
   {const it=curIntro();if(it&&!pairs.some(p=>/自己紹介/.test(p.q)))pairs.unshift({q:"自己紹介をお願いします。",a:it})}   // ver1.46
-  qaCur=pairs.filter(p=>!/自己紹介|具体的な数字で教えて/.test(p.q)&&p.a);   // ver1.49 即答の照合に使う
+  {const fs=achFields();for(let i=fs.length-1;i>=0;i--)pairs.splice(pairs.findIndex(p=>/具体的な数字で教えて/.test(p.q))+1||0,0,{q:`これまでの${fs[i].f}の実績を教えてください。`,a:fs[i].b})}   // ver1.52 分野別の実績
+  qaCur=pairs.filter(p=>!/自己紹介|具体的な数字で教えて|^これまでの.+の実績を教えて/.test(p.q)&&p.a);   // ver1.49 即答の照合に使う
   $("qaCard").style.display=pairs.length?"":"none";
   $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${linkify(p.a||"（答えの記載なし）")}</div></details>`).join("");
   applyQaFilter();
@@ -777,6 +778,11 @@ function achFor(key){
   return hit?hit.b.trim():"";
 }
 function curAch(){return achFor(docsKey())}
+/* ---- ver1.52 分野別の実績（_common 行の【実績分野：Web制作】【実績分野：SEO】【実績分野：ライティング】）。聞かれた分野の実績を即答に出す ---- */
+const ACH_FIELDS=[["Web制作",/(ホームページ|HP|ＨＰ|サイト(の)?制作|サイトを作|サイトを制作|作ったサイト|制作実績|制作事例|WordPress|ワードプレス|LP|ランディング|コーポレートサイト|リニューアル|デザイン|コーディング|Shopify|Wix|STUDIO|ECサイト)/i],["ライティング",/(記事|執筆|ライティング|ライター|原稿|文章|コラム|メルマガ)/],["SEO",/(SEO|検索|順位|上位|集客|アクセス|PV|AIO|LLMO|内部施策|内部対策)/i]];
+function achFields(){const c=caseList.find(x=>x.key==="_common");if(!c||!c.memo)return [];
+  return memoSections(c.memo).filter(x=>/^実績分野[：:]/.test(x.h)).map(x=>({f:x.h.replace(/^実績分野[：:]/,"").trim(),b:x.b.trim()})).filter(x=>x.b)}
+function achForText(text){const fs=achFields();for(const [f,re] of ACH_FIELDS){if(re.test(String(text))){const h=fs.find(x=>x.f===f);if(h)return h}}return null}
 /* ---- ver1.50 自分のことの問答：自分のやり方・道具・取り組みを聞かれたときの事実（_common 行の【自分のことの問答：案件キー】、無ければ【自分のことの問答】） ---- */
 function selfQaFor(key){
   const c=caseList.find(x=>x.key==="_common");if(!c||!c.memo)return "";
@@ -785,7 +791,7 @@ function selfQaFor(key){
   return hit?hit.b.trim():"";
 }
 function curSelfQa(){return selfQaFor(docsKey())}
-const PAST_ASK_RE=/(過去|これまで|今まで|以前|前職)(の|に|で|は)?.{0,15}(案件|事例|実績|お仕事|取引|経験|担当|支援|クライアント)|(実績|事例).{0,20}(教え|聞かせ|伺|あります|あれば|お持ち|具体|どんな|どの|いかが|いくつ)|具体的な?(数字|数値|事例|実績|成果)|(どれくらい|どのくらい|どの程度|どれほど|何[%％]|何倍).{0,8}(伸びた|伸ばした|伸ばせた|増えた|増やした|上がった|上げた|改善した|改善され|変わった)|(成果|結果|数字)[はをが]?.{0,10}(出た|出せた|出され(た|まし)|出し(た|まし)|上げ(た|まし)|残し(た|まし)|あげ(た|まし))/;   // ver1.51 未来の話（改善の結果はどのくらいで出るか等）を実績の質問と取り違えない
+const PAST_ASK_RE=/(過去|これまで|今まで|以前|前職)(の|に|で|は)?.{0,15}(案件|事例|実績|お仕事|取引|経験|担当|支援|クライアント)|(実績|事例).{0,20}(教え|聞かせ|伺|あります|あれば|お持ち|具体|どんな|どの|いかが|いくつ)|具体的な?(数字|数値|事例|実績|成果)|(どれくらい|どのくらい|どの程度|どれほど|何[%％]|何倍).{0,8}(伸びた|伸ばした|伸ばせた|増えた|増やした|上がった|上げた|改善した|改善され|変わった)|(作って|作られて|手がけて|担当して|担当されて|書いて|書かれて|やって|携わって|関わって)(こられ|きた|きま|いらっしゃいま|おられ)|(作った|作られた|手がけた|担当した|担当された|書いた|書かれた|制作した|制作された)(サイト|ホームページ|ページ|記事|案件|お仕事|もの)|(成果|結果|数字)[はをが]?.{0,10}(出た|出せた|出され(た|まし)|出し(た|まし)|上げ(た|まし)|残し(た|まし)|あげ(た|まし))/;   // ver1.51 未来の話（改善の結果はどのくらいで出るか等）を実績の質問と取り違えない
 function isPastAsk(text){return PAST_ASK_RE.test(String(text))}
 /* ---- ver1.49 速さ：想定問答に近い質問・実績の質問は、AIを待たずに黄色い枠へ出す（qaCur は先頭で宣言） ---- */
 const QA_SYN=[[/サーチコンソール|サチコ/g,"searchconsole"],[/クロードコード|クラウドコード/g,"claudecode"],[/クロード/g,"claude"],[/チャットGPT|チャットジーピーティー/gi,"chatgpt"],[/ジェミニ/g,"gemini"],[/グーグル/g,"google"],[/エルエルエムオー/g,"llmo"]];
@@ -810,7 +816,7 @@ function cueFromText(txt,maxMore){                          // 話す文（で�
 }
 function showInstantCue(text){
   let r=null,tag="";
-  if(isPastAsk(text)){const ac=curAch();if(ac){r=cueFromText(ac.split("\n").filter(l=>!/^[（(]/.test(l.trim())).join("\n"),3);tag="実績"}}
+  if(isPastAsk(text)){const fx=achForText(text),ac=fx?fx.b:curAch();if(ac){r=cueFromText(ac.split("\n").filter(l=>!/^[（(]/.test(l.trim())).join("\n"),3);tag=fx?"実績："+fx.f:"実績"}}   // ver1.52 聞かれた分野の実績を出す
   if(!r){const p=qaMatch(text);if(p){r=cueFromText(p.a,4);tag="想定問答："+p.q.slice(0,20)}}
   if(!r)return false;
   if(lastInstant&&lastInstant.say===r.say[0]&&Date.now()-lastInstant.at<120000){logd("同じ即答は出さずAIのカンペを待つ",tag);return false}   // ver1.51 同じ即答を繰り返さない
@@ -1777,11 +1783,12 @@ function startWarmTimer(){clearInterval(warmTimer);warmTimer=setInterval(()=>{
 // 可変の指示文は必ずその後ろに置く（キャッシュは先頭からの一致で効くため）。
 function sysWithMemo(instr){
   const kt=(cfg.keyterms||"").trim();
-  const it=curIntro(),ac=curAch(),sq=curSelfQa();
+  const it=curIntro(),ac=curAch(),sq=curSelfQa(),fs=achFields();
   const memo="【前提メモ】\n"+(cfg.memo||"（なし）")
     +(it&&!/自己紹介/.test(cfg.memo||"")?"\n\n【自己紹介（聞かれたらこの内容で話す。ここにない経歴や数字は足さない）】\n"+it:"")   // ver1.46
     +(sq?"\n\n【自分のことの問答（自分のやり方・使っている道具・取り組み・測り方を聞かれたら、この事実で具体的に答える。ここにない自分の事実は足さない）】\n"+sq:"")   // ver1.50
     +(ac?"\n\n【実績（過去の案件・事例・成果を聞かれたら、ここから期間・件数・前後の数字を入れて話す。ここにない数字や業種は足さない）】\n"+ac:"")   // ver1.48
+    +(fs.length?"\n\n【分野別の実績（Web制作・SEO・ライティングの過去の案件を聞かれたら、聞かれた分野から話題に近いものを選んで具体的に話す。ここにない案件・数字・業種は足さない）】\n"+fs.map(x=>"■"+x.f+"\n"+x.b).join("\n\n"):"")   // ver1.52
     +(kt?"\n\n【この会議に出てくる固有名詞・用語。書き起こしの誤変換はこの語に直す】\n"+kt:"");
   return [{type:"text",text:memo,cache_control:{type:"ephemeral"}},{type:"text",text:instr,cache_control:{type:"ephemeral"}}];   // ver1.37 指示文も固定なのでキャッシュする
 }
