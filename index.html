@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-01c -->
+<!-- BUILD_TAG: 2026-12-01d -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.53 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.54 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.53 / BUILD_TAG 2026-12-01c</div>
+  <div class="foot">mtg_cue ver1.54 / BUILD_TAG 2026-12-01d</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-01c");
+console.log("BUILD_TAG: 2026-12-01d");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -1919,7 +1919,7 @@ async function jevJudge(text){
   const hard=a.hard?.noul??0.5;
   return {kind,kconf,need,nconf,hard,ms};
 }
-let cueAbort=null,idleTimer=null,idleWarnAt=0;
+let cueAbort=null,idleTimer=null,idleWarnAt=0,cueFails=0;
 function scheduleCue(delay){cueDirty=true;clearTimeout(cueTimer);
   if(cueBusy&&cueAbort){cueAbort.abort();} // 作りかけは捨てて最新の発言で作り直す
   cueTimer=setTimeout(runCue,(delay??cfg.pause)*1000)}
@@ -2037,11 +2037,13 @@ async function runCue(){
   if(!rec.text&&lastOther)rec.text=lastOther.text.slice(0,40);
   rec.model=useSmart?cfg.mSmart:cfg.mFast;
   const qForce=!!(lastOther&&isQuestion(lastOther.text)&&!isAizuchi(lastOther.text));   // ver1.49
+  let stallT=null,stalled=false;                             // ver1.54 応答が止まったままなら作り直す（新しい発言が来ないとカンペが出ないままになるため）
+  const armStall=ms=>{clearTimeout(stallT);stallT=setTimeout(()=>{stalled=true;ac.abort()},ms)};
   try{
-    lastCueCallAt=Date.now();
+    lastCueCallAt=Date.now();armStall(15000);
     const txt=await claudeStream(useSmart?cfg.mSmart:cfg.mFast,sysWithMemo(cueInstr(kind)),
 `【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(24)}`+(latestOtherBlock()?`\n\n【いま答える相手の発言】\n「${latestOtherBlock()}」\nカンペはこの発言への答えにする。挨拶や、前の話題・前の質問への返事にしない。質問されていれば、一言で問われていることに直接答える。`:"")+(lastOther&&isPastAsk(lastOther.text)?"\n\n【念押し】相手は過去の案件・実績を具体的に聞いています。前提メモの実績から話題に近いものを選び、一言から期間・件数・前後の数字を入れて答えてください。進め方や考え方だけで答えないでください。":""),480,
-      full=>{ if(ac.signal.aborted)return; const r=parseCueLines(full);
+      full=>{ if(ac.signal.aborted)return; armStall(12000); const r=parseCueLines(full);
         if(r.expert&&curExp==="on"&&lastOther)runExpert(lastOther,false);   // ver1.34 カンペを書き終えるのを待たずに、専門の答えを作り始める
         if(r.say[0]){ if(rec.first==null){rec.first=Date.now()-anchor;latLog.push(rec);renderLatLog();} presentCue(r,gen,false,qForce);shown=true;} },ac.signal);
     if(!ac.signal.aborted){
@@ -2052,7 +2054,12 @@ async function runCue(){
       if(fin.expert&&curExp==="on"&&lastOther)runExpert(lastOther,false);
       logd("latency",`初表示 ${(rec.first/1000).toFixed(2)}s`,`完了 ${(rec.done/1000).toFixed(2)}s`,rec.jev!=null?`Jev ${rec.jev}ms`:"Jevなし");
     }
-  }catch(e){ if(e.name!=="AbortError")toast(e.message) }
+  }catch(e){
+    if(stalled){cueFails++;logd("カンペの応答が止まったので作り直す",cueFails);setStatus("カンペの応答が止まったので作り直しています…","think");if(cueFails<=2)cueDirty=true}
+    else if(e.name!=="AbortError"){cueFails++;toast("カンペを作れませんでした: "+String(e.message||e).slice(0,80));setStatus("カンペを作れませんでした（"+String(e.message||e).slice(0,40)+"）","")}
+  }
+  clearTimeout(stallT);
+  if(shown){cueFails=0;if(/^カンペ(の応答|を作れません)/.test($("status").textContent))setStatus("聞き取り中","live")}
   if(cueAbort===ac)cueAbort=null;
   cueBusy=false;if(running)$("dot").className="dot live";
   if(cueDirty)scheduleCue(0);
