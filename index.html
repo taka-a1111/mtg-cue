@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-01b -->
+<!-- BUILD_TAG: 2026-12-01c -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.52 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.53 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.52 / BUILD_TAG 2026-12-01b</div>
+  <div class="foot">mtg_cue ver1.53 / BUILD_TAG 2026-12-01c</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-01b");
+console.log("BUILD_TAG: 2026-12-01c");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -1674,13 +1674,15 @@ function presentCue(r,gen,final,force){
   if(curCue&&curCue.gen===gen){                             // 表示中のカンペの続き
     curCue.need=r.needs_reply!==false;curCue.holdMs=cueHoldMs(r);showNote(r,false,false,final);return}
   const sameTrig=curCue&&curCue.trig!=null&&curCue.trig===lastOtherT();
-  if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){pendCue={r,gen,final};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
+  if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
   if(curCue&&curCue.instant&&!sameTrig&&!curCue.pinned){pendCue=null;putCue(r,gen,final);return}     // ver1.51 相手がその後に話した内容へのカンペは、即答の読む時間を待たずに出す
   if(force&&!sameTrig&&!(curCue&&curCue.pinned)){pendCue=null;putCue(r,gen,final);return}            // ver1.49 相手の新しい質問への答えは待たせずに出す
-  if(cueHeld()){pendCue={r,gen,final};renderNext();return}
+  if(cueHeld()){pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}
   pendCue=null;putCue(r,gen,final);
 }
-function promoteCue(){if(!pendCue)return;const p=pendCue;pendCue=null;putCue(p.r,p.gen,p.final)}
+function promoteCue(){if(!pendCue)return;const p=pendCue;pendCue=null;
+  if(p.trig!=null&&p.trig!==lastOtherT()&&(cueBusy||cueDirty)){logd("古い次のカンペを捨てる（新しい発言のカンペを作成中）");renderNext();return}   // ver1.53 前の発言へのカンペを、新しい質問の後に出さない
+  putCue(p.r,p.gen,p.final)}
 $("noteNext").onclick=e=>{e.stopPropagation();promoteCue()};
 $("note").addEventListener("click",e=>{                      // カンペをタップで固定／解除
   if(e.target.closest("#calbox")||e.target.closest("#noteNext"))return;
@@ -1830,6 +1832,13 @@ function parseCueLines(txt){
 }
 function parseJSON(txt){const m=txt.match(/\{[\s\S]*\}/);if(!m)throw new Error("JSON解析に失敗: "+txt.slice(0,80));return JSON.parse(m[0])}
 function stamp(t){return `${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`}
+function latestOtherBlock(){                                 // ver1.53 いま答える相手の発言：最後の相手の発言に、直前の言いかけ（6秒以内・質問で終わっていない）だけをつなぐ
+  const out=[];let last=null;
+  for(let i=entries.length-1;i>=0&&out.length<3;i--){const e=entries[i];if(e.role!=="other")break;
+    if(out.length){if(last-e.t>6||QEND_RE.test(e.text.trim())||ASK_RE.test(e.text.trim()))break}
+    out.unshift(e.text);last=e.t}
+  return out.join(" ").slice(-400);
+}
 function transcriptText(n){return entries.slice(-n).map(e=>`[${stamp(e.t)}] ${e.role==="self"?"自分":"相手"}: ${e.text}`).join("\n")}
 
 /* 常時カンペ：相手が黙って pause 秒たったら1回 */
@@ -2031,7 +2040,7 @@ async function runCue(){
   try{
     lastCueCallAt=Date.now();
     const txt=await claudeStream(useSmart?cfg.mSmart:cfg.mFast,sysWithMemo(cueInstr(kind)),
-`【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(24)}`+(lastOther&&isPastAsk(lastOther.text)?"\n\n【念押し】相手は過去の案件・実績を具体的に聞いています。前提メモの実績から話題に近いものを選び、一言から期間・件数・前後の数字を入れて答えてください。進め方や考え方だけで答えないでください。":""),480,
+`【これまでの要点】\n${summaryPts.join("\n")||"（なし）"}\n\n【直近の会話】\n${transcriptText(24)}`+(latestOtherBlock()?`\n\n【いま答える相手の発言】\n「${latestOtherBlock()}」\nカンペはこの発言への答えにする。挨拶や、前の話題・前の質問への返事にしない。質問されていれば、一言で問われていることに直接答える。`:"")+(lastOther&&isPastAsk(lastOther.text)?"\n\n【念押し】相手は過去の案件・実績を具体的に聞いています。前提メモの実績から話題に近いものを選び、一言から期間・件数・前後の数字を入れて答えてください。進め方や考え方だけで答えないでください。":""),480,
       full=>{ if(ac.signal.aborted)return; const r=parseCueLines(full);
         if(r.expert&&curExp==="on"&&lastOther)runExpert(lastOther,false);   // ver1.34 カンペを書き終えるのを待たずに、専門の答えを作り始める
         if(r.say[0]){ if(rec.first==null){rec.first=Date.now()-anchor;latLog.push(rec);renderLatLog();} presentCue(r,gen,false,qForce);shown=true;} },ac.signal);
