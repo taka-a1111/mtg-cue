@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-14a -->
+<!-- BUILD_TAG: 2026-12-14b -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.55 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.56 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.55 / BUILD_TAG 2026-12-14a</div>
+  <div class="foot">mtg_cue ver1.56 / BUILD_TAG 2026-12-14b</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-14a");
+console.log("BUILD_TAG: 2026-12-14b");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -782,6 +782,7 @@ function curAch(){return achFor(docsKey())}
 const ACH_FIELDS=[["Web制作",/(ホームページ|HP|ＨＰ|サイト(の)?制作|サイトを作|サイトを制作|作ったサイト|制作実績|制作事例|WordPress|ワードプレス|LP|ランディング|コーポレートサイト|リニューアル|デザイン|コーディング|Shopify|Wix|STUDIO|ECサイト)/i],["ライティング",/(記事|執筆|ライティング|ライター|原稿|文章|コラム|メルマガ)/],["SEO",/(SEO|検索|順位|上位|集客|アクセス|PV|AIO|LLMO|内部施策|内部対策)/i]];
 function achFields(){const c=caseList.find(x=>x.key==="_common");if(!c||!c.memo)return [];
   return memoSections(c.memo).filter(x=>/^実績分野[：:]/.test(x.h)).map(x=>({f:x.h.replace(/^実績分野[：:]/,"").trim(),b:x.b.trim()})).filter(x=>x.b)}
+function knowText(){const c=caseList.find(x=>x.key==="_knowledge");return c&&c.memo?String(c.memo).trim().slice(0,12000):""}   // ver1.56 全案件共通の専門知識（案件マスタ _knowledge 行）
 function achForText(text){const fs=achFields();for(const [f,re] of ACH_FIELDS){if(re.test(String(text))){const h=fs.find(x=>x.f===f);if(h)return h}}return null}
 /* ---- ver1.50 自分のことの問答：自分のやり方・道具・取り組みを聞かれたときの事実（_common 行の【自分のことの問答：案件キー】、無ければ【自分のことの問答】） ---- */
 function selfQaFor(key){
@@ -1790,11 +1791,12 @@ function startWarmTimer(){clearInterval(warmTimer);warmTimer=setInterval(()=>{
 // 可変の指示文は必ずその後ろに置く（キャッシュは先頭からの一致で効くため）。
 function sysWithMemo(instr){
   const kt=(cfg.keyterms||"").trim();
-  const it=curIntro(),ac=curAch(),sq=curSelfQa(),fs=achFields();
+  const it=curIntro(),ac=curAch(),sq=curSelfQa(),fs=achFields(),kn=knowText();
   const memo="【前提メモ】\n"+(cfg.memo||"（なし）")
     +(it&&!/自己紹介/.test(cfg.memo||"")?"\n\n【自己紹介（聞かれたらこの内容で話す。ここにない経歴や数字は足さない）】\n"+it:"")   // ver1.46
     +(sq?"\n\n【自分のことの問答（自分のやり方・使っている道具・取り組み・測り方を聞かれたら、この事実で具体的に答える。ここにない自分の事実は足さない）】\n"+sq:"")   // ver1.50
     +(ac?"\n\n【実績（過去の案件・事例・成果を聞かれたら、ここから期間・件数・前後の数字を入れて話す。ここにない数字や業種は足さない）】\n"+ac:"")   // ver1.48
+    +(kn?"\n\n【専門知識（全案件共通。SEO・AIO・AI検索の質問に答えるときの根拠。公式・第三者の調査・実務の判断を分けて話し、数字と日付はここに書かれたものだけを使う）】\n"+kn:"")   // ver1.56
     +(fs.length?"\n\n【分野別の実績（Web制作・SEO・ライティングの過去の案件を聞かれたら、聞かれた分野から話題に近いものを選んで具体的に話す。ここにない案件・数字・業種は足さない）】\n"+fs.map(x=>"■"+x.f+"\n"+x.b).join("\n\n"):"")   // ver1.52
     +(kt?"\n\n【この会議に出てくる固有名詞・用語。書き起こしの誤変換はこの語に直す】\n"+kt:"");
   return [{type:"text",text:memo,cache_control:{type:"ephemeral"}},{type:"text",text:instr,cache_control:{type:"ephemeral"}}];   // ver1.37 指示文も固定なのでキャッシュする
