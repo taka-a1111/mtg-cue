@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-14c -->
+<!-- BUILD_TAG: 2026-12-14d -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.57 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.58 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -127,6 +127,15 @@ input,select,textarea{font-family:inherit}
 .note .next .lab{display:block;font-size:12px;color:var(--note-dim);margin-bottom:2px}
 .note .next .txt{display:block;font-size:calc(18px*var(--k));font-weight:700;line-height:1.45}
 .note .pin{display:none;margin-top:8px;font-size:12px;font-weight:700;color:#8a2c1f}
+.note .histon{display:none;margin-top:8px;padding:6px 10px;border-radius:8px;background:#1f1a08;color:#fff3b0;font-size:13px;font-weight:700;cursor:pointer}
+.card.hist{padding:8px 12px}
+.card.hist h2{margin-bottom:2px}
+.hist-list{list-style:none;margin:0;padding:0}
+.hist-list li{font-size:14px;line-height:1.45;padding:6px 2px;border-top:1px solid var(--line);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-list li:first-child{border-top:none}
+.hist-list li.on{color:var(--note)}
+.hist-list li .t{color:var(--muted);font-size:11px;margin-right:6px;font-variant-numeric:tabular-nums}
+.card.hist details summary{font-size:12px;color:var(--muted);cursor:pointer;padding:4px 0}
 .card.expert .ex-next{display:none;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid #6aa9ff;font-size:15px;line-height:1.5;cursor:pointer}
 .calbox{display:none;margin-top:10px;gap:8px;flex-wrap:wrap}
 .calbox.on{display:flex}
@@ -269,6 +278,13 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
       <div class="numwarn" id="nNum" style="display:none"></div>
       <div class="next" id="noteNext"><span class="lab">次のカンペ（タップで切り替え）</span><span class="txt" id="noteNextTxt"></span></div>
       <div class="pin" id="notePin">固定中（もう一度タップで解除）</div>
+      <div class="histon" id="histOn">前のカンペを表示中（タップで最新に戻る）</div>
+    </div>
+
+    <div class="card hist" id="histCard" style="display:none">
+      <h2>前のカンペ（タップで読み直す）</h2>
+      <ul class="hist-list" id="histTop"></ul>
+      <details id="histMoreBox"><summary>もっと前のカンペ</summary><ul class="hist-list" id="histMore"></ul></details>
     </div>
 
     <div class="card alert" id="alertCard" style="display:none">
@@ -434,7 +450,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.57 / BUILD_TAG 2026-12-14c</div>
+  <div class="foot">mtg_cue ver1.58 / BUILD_TAG 2026-12-14d</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +497,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-14c");
+console.log("BUILD_TAG: 2026-12-14d");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -986,9 +1002,10 @@ let entries=[];            // {t, role:'self'|'other', spk, text}
 let selfSpk=null;          // phoneモードの自分の話者番号
 let calChars={},calibrating=false,calDone=false;
 let summaryPts=[], lastCueAt=0, lastNote=null, startedAt=null, saveTimer=null, tags=[];
+let cueHist=[], histView=-1; const HIST_MAX=30, HIST_TOP=3;   // ver1.58 前のカンペの履歴（読み込み時に使うので先に宣言）
 /* ---- 自動保存・復元 ---- */
 function saveSession(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{
-  localStorage.setItem("mc_session",JSON.stringify({v:1,startedAt,elapsed:t0?Date.now()-t0:0,mode:cfg.mode,entries,selfSpk,calDone,summaryPts,lastNote,tags,jevLog,moneyLog,keyPins,savedAt:Date.now()}));
+  localStorage.setItem("mc_session",JSON.stringify({v:1,startedAt,elapsed:t0?Date.now()-t0:0,mode:cfg.mode,entries,selfSpk,calDone,summaryPts,lastNote,cueHist,tags,jevLog,moneyLog,keyPins,savedAt:Date.now()}));
 }catch(e){}},1500)}
 function clearSession(){try{localStorage.removeItem("mc_session")}catch(_){}}
 let minutesText="", recText="";
@@ -1105,6 +1122,7 @@ function restoreSession(){
   renderLog();renderLatest();
   if(summaryPts.length)$("summary").innerHTML=summaryPts.map(x=>`<li>${esc(x)}</li>`).join("");
   if(lastNote)showNote(lastNote,true,false,false);
+  cueHist=Array.isArray(d.cueHist)?d.cueHist:[];renderHist();   // ver1.58
   $("clock").textContent=(()=>{const x=Math.floor((d.elapsed||0)/1000);return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0")})();
   $("btnMin").disabled=false;
   const when=new Date(d.savedAt);
@@ -1265,7 +1283,7 @@ function resetUI(){
   $("latest").innerHTML='<span class="empty">まだ発言はありません</span>';
   $("summary").innerHTML='<li class="empty">会話が進むと自動で更新されます</li>';
   $("alertCard").style.display="none";$("deepCard").style.display="none";$("expertCard").style.display="none";lastExpertT=null;
-  curCue=null;pendCue=null;exCur=null;exPend=null;exWaiting=false;renderNext();refreshExNext();
+  curCue=null;pendCue=null;exCur=null;exPend=null;exWaiting=false;cueHist=[];histView=-1;renderNext();refreshExNext();renderHist();
   $("nNum").style.display="none";$("note").classList.remove("soft");$("calbox").classList.remove("on");$("btnCal").textContent="登録開始";$("btnCal").classList.remove("rec");$("noteWait").style.display="";["nSay","nSay2","nAsk"].forEach(i=>$(i).style.display="none");$("noteStamp").textContent="";
   const h=cfg.mode==="pc"?"薄い行は自分の発言。":"薄い行は自分の発言（AIには「自分」として渡します）。行を長押し（PCは右クリック）で「これは自分の声」に切り替えられます。";
   $("hintM").textContent=h;$("hintP").textContent=h;
@@ -1667,28 +1685,67 @@ function renderNext(){
   else el.style.display="none";
   $("notePin").style.display=(curCue&&curCue.pinned)?"block":"none";
 }
+/* ---- ver1.58 前のカンペの履歴：最新のカンペの下に一覧を出し、タップで読み直せる ---- */
+function pushHist(r){
+  if(!r||!r.say||!r.say[0])return;
+  const last=cueHist[cueHist.length-1];
+  if(last&&last.say&&last.say[0]===r.say[0])return;
+  cueHist.push(JSON.parse(JSON.stringify(r)));if(cueHist.length>HIST_MAX)cueHist.shift();
+  renderHist();
+}
+function renderHist(){
+  const card=$("histCard");if(!card)return;
+  if(!cueHist.length){card.style.display="none";return}
+  card.style.display="";
+  const li=i=>{const r=cueHist[i];return `<li data-i="${i}"${i===histView?' class="on"':''}><span class="t">${esc(r.stamp||"")}</span>${esc(r.say[0])}</li>`};
+  const idx=cueHist.map((_,i)=>i).reverse();
+  $("histTop").innerHTML=idx.slice(0,HIST_TOP).map(li).join("");
+  const rest=idx.slice(HIST_TOP);
+  $("histMore").innerHTML=rest.map(li).join("");$("histMoreBox").style.display=rest.length?"":"none";
+  $("histOn").style.display=(curCue&&curCue.hist)?"block":"none";
+}
+function viewHist(i){
+  const r=cueHist[i];if(!r)return;
+  if(curCue&&!curCue.hist&&lastNote&&!pendCue)pendCue={r:lastNote,gen:curCue.gen,final:true,trig:curCue.trig};   // 最新のカンペは「次のカンペ」欄に置き、タップで戻れるようにする
+  histView=i;
+  curCue={gen:-1,shownAt:Date.now(),need:true,holdMs:cueHoldMs(r),pinned:true,pinAt:Date.now(),trig:null,instant:false,hist:true};
+  $("nNum").style.display="none";
+  showNote(JSON.parse(JSON.stringify(r)),true,false,false);renderNext();renderHist();
+  try{$("note").scrollIntoView({block:"start",behavior:"smooth"})}catch(_){}
+}
+function leaveHist(){
+  histView=-1;
+  if(pendCue)promoteCue();
+  else if(curCue&&curCue.hist){curCue.pinned=false;curCue.hist=false;curCue.need=false}
+  renderHist();
+}
+$("histCard").addEventListener("click",e=>{const li=e.target.closest("li[data-i]");if(li)viewHist(+li.dataset.i)});
 function putCue(r,gen,final){
+  if(curCue&&!curCue.hist)pushHist(lastNote);                // ver1.58 入れ替わる前のカンペを履歴へ
+  histView=-1;
   curCue={gen,shownAt:Date.now(),need:r.needs_reply!==false,holdMs:cueHoldMs(r),pinned:false,trig:lastOtherT(),instant:!!r.instant};
   if(!final)$("nNum").style.display="none";
-  showNote(r,false,true,final);renderNext();
+  showNote(r,false,true,final);renderNext();renderHist();
 }
+function keepPend(gen){if(pendCue&&pendCue.gen!==gen&&pendCue.r!==lastNote)pushHist(pendCue.r)}   // ver1.58 表示されずに消える次のカンペも履歴に残す
 function presentCue(r,gen,final,force){
   if(curCue&&curCue.gen===gen){                             // 表示中のカンペの続き
     curCue.need=r.needs_reply!==false;curCue.holdMs=cueHoldMs(r);showNote(r,false,false,final);return}
   const sameTrig=curCue&&curCue.trig!=null&&curCue.trig===lastOtherT();
-  if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
-  if(curCue&&curCue.instant&&!sameTrig&&!curCue.pinned){pendCue=null;putCue(r,gen,final);return}     // ver1.51 相手がその後に話した内容へのカンペは、即答の読む時間を待たずに出す
-  if(force&&!sameTrig&&curCue&&curCue.need&&!curCue.pinned&&selfTalking()&&Date.now()-curCue.shownAt>HOLD_GRACE){pendCue={r,gen,final,trig:lastOtherT(),force:true};renderNext();return}   // ver1.57 読み上げ中は差し替えず、話し終えたら出す
-  if(force&&!sameTrig&&!(curCue&&curCue.pinned)){pendCue=null;putCue(r,gen,final);return}            // ver1.49 相手の新しい質問への答えは待たせずに出す
-  if(cueHeld()){pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}
-  pendCue=null;putCue(r,gen,final);
+  if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){keepPend(gen);pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
+  if(curCue&&curCue.instant&&!sameTrig&&!curCue.pinned){keepPend(gen);pendCue=null;putCue(r,gen,final);return}     // ver1.51 相手がその後に話した内容へのカンペは、即答の読む時間を待たずに出す
+  if(force&&!sameTrig&&curCue&&curCue.need&&!curCue.pinned&&selfTalking()&&Date.now()-curCue.shownAt>HOLD_GRACE){keepPend(gen);pendCue={r,gen,final,trig:lastOtherT(),force:true};renderNext();return}   // ver1.57 読み上げ中は差し替えず、話し終えたら出す
+  if(force&&!sameTrig&&!(curCue&&curCue.pinned)){keepPend(gen);pendCue=null;putCue(r,gen,final);return}            // ver1.49 相手の新しい質問への答えは待たせずに出す
+  if(cueHeld()){keepPend(gen);pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}
+  keepPend(gen);pendCue=null;putCue(r,gen,final);
 }
 function promoteCue(){if(!pendCue)return;const p=pendCue;pendCue=null;
-  if(p.trig!=null&&p.trig!==lastOtherT()&&(cueBusy||cueDirty)){logd("古い次のカンペを捨てる（新しい発言のカンペを作成中）");renderNext();return}   // ver1.53 前の発言へのカンペを、新しい質問の後に出さない
+  if(p.trig!=null&&p.trig!==lastOtherT()&&(cueBusy||cueDirty)){logd("古い次のカンペを捨てる（新しい発言のカンペを作成中）");pushHist(p.r);renderNext();return}   // ver1.53 前の発言へのカンペを、新しい質問の後に出さない
   putCue(p.r,p.gen,p.final)}
 $("noteNext").onclick=e=>{e.stopPropagation();promoteCue()};
 $("note").addEventListener("click",e=>{                      // カンペをタップで固定／解除
   if(e.target.closest("#calbox")||e.target.closest("#noteNext"))return;
+  if(curCue&&curCue.hist){leaveHist();return}               // ver1.58 前のカンペを表示中なら最新に戻る
   if(!curCue||!curCue.need)return;
   curCue.pinned=!curCue.pinned;curCue.pinAt=Date.now();renderNext();
 });
@@ -1983,7 +2040,7 @@ function presentExpert(r,gen){
 function promoteExpert(){if(!exPend)return;const p=exPend;exPend=null;exCur={gen:p.gen,shownAt:Date.now(),holdMs:exHoldMs(p.r)};renderExpert(p.r);refreshExNext()}
 $("exNext").onclick=()=>promoteExpert();
 setInterval(()=>{                                            // 読む時間が過ぎたら、待たせていた次の表示に入れ替える
-  if(curCue&&curCue.pinned&&Date.now()-curCue.pinAt>90000){curCue.pinned=false;renderNext()}
+  if(curCue&&curCue.pinned&&Date.now()-curCue.pinAt>90000){if(curCue.hist)leaveHist();else{curCue.pinned=false;renderNext()}}   // ver1.58 前のカンペも90秒で最新に戻る
   if(pendCue&&(!cueHeld()||(pendCue.force&&!selfTalking()&&!(curCue&&curCue.pinned))))promoteCue();   // ver1.57 相手の新しい質問へのカンペは、自分が話し終えたらすぐ出す
   if(exPend&&!exHeld())promoteExpert();
 },300);
