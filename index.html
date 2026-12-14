@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-14b -->
+<!-- BUILD_TAG: 2026-12-14c -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.56 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.57 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -434,7 +434,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.56 / BUILD_TAG 2026-12-14b</div>
+  <div class="foot">mtg_cue ver1.57 / BUILD_TAG 2026-12-14c</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -481,7 +481,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-14b");
+console.log("BUILD_TAG: 2026-12-14c");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -1148,7 +1148,7 @@ async function start0(){
       conns.push(openDg("other",new MediaStream(disp.getAudioTracks()),true));
       /* ver1.43 自分のマイクは文字起こししない（無音や雑音から用語だけの行を大量に作っていた）。切り忘れ防止の音の検知だけに使う */
       try{const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-        streams.push(mic);levelWatches.push(watchLevel(mic));}
+        streams.push(mic);levelWatches.push(watchLevel(mic,true));}
       catch(e){logd("mic level off",String(e.message||e))}
     }else{
       const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}});
@@ -1202,11 +1202,12 @@ async function startScript(){                                // ver1.43 台本�
 /* ---- ver1.43 切り忘れ対策：音が5分無い・開始から2時間・日付が変わったら確認を出し、1分応答が無ければ停止 ---- */
 const IDLE_MS=5*60000, MAX_MS=2*3600000, EXTEND_MS=3600000, ASK_MS=60000, SOUND_TH=0.008;
 let runStartAt=0, autoStopTimer=null, stopAsk=null, maxAt=0, startDay="", lastSoundAt=0, levelWatches=[];
-function noteLevel(buf){let s=0,n=0;for(let i=0;i<buf.length;i+=4){s+=buf[i]*buf[i];n++}if(n&&Math.sqrt(s/n)>SOUND_TH)lastSoundAt=Date.now()}
-function watchLevel(stream){                                 // 音の大きさだけを見る（文字起こしはしない）
+function noteLevel(buf){let s=0,n=0;for(let i=0;i<buf.length;i+=4){s+=buf[i]*buf[i];n++}const v=n?Math.sqrt(s/n):0;if(v>SOUND_TH)lastSoundAt=Date.now();return v}
+const SELF_TH=0.015;   // ver1.57 PCモードのマイクで自分が話しているとみなす音の大きさ
+function watchLevel(stream,self){                                 // 音の大きさだけを見る（文字起こしはしない）
   try{const ac=new (window.AudioContext||window.webkitAudioContext)();
     const src=ac.createMediaStreamSource(stream),proc=ac.createScriptProcessor(4096,1,1);
-    proc.onaudioprocess=ev=>{if(!paused)noteLevel(ev.inputBuffer.getChannelData(0))};
+    proc.onaudioprocess=ev=>{if(paused)return;const v=noteLevel(ev.inputBuffer.getChannelData(0));if(self&&v>SELF_TH)lastSelfAt=Date.now()};   // ver1.57 PCモードでは自分のマイクの音で「話している」を判定
     const sink=ac.createGain();sink.gain.value=0;src.connect(proc);proc.connect(sink);sink.connect(ac.destination);
     return {close(){try{proc.disconnect();ac.close()}catch(_){}}};
   }catch(e){logd("level watch error",String(e));return {close(){}}}
@@ -1649,8 +1650,8 @@ function renderKeys(){
 /* ================= 表示の保持（ver1.34） ================= */
 // 読んでいる途中のカンペを次のカンペで上書きしない。新しいカンペは「次のカンペ」欄にすぐ出し、読み終えるころに入れ替える。
 let cueGen=0, curCue=null, pendCue=null, lastSelfAt=0;
-const HOLD_GRACE=1500, HOLD_SELF=2500, HOLD_MAX=35000;
-function cueHoldMs(r){const n=((r.say&&r.say[0])||"").length+(r.more||[]).join("").length;return Math.max(6000,Math.min(25000,2500+n*170))}
+const HOLD_GRACE=1500, HOLD_SELF=3500, HOLD_MAX=60000;   // ver1.57 読み上げの息継ぎで切り替わらないよう長めに
+function cueHoldMs(r){const n=((r.say&&r.say[0])||"").length+(r.more||[]).join("").length;return Math.max(8000,Math.min(45000,3000+n*230))}   // ver1.57 声に出して読む速さ（1文字約0.2秒）に合わせる
 function selfTalking(){return Date.now()-lastSelfAt<HOLD_SELF}
 function cueHeld(){
   if(!curCue||!curCue.need)return false;
@@ -1677,6 +1678,7 @@ function presentCue(r,gen,final,force){
   const sameTrig=curCue&&curCue.trig!=null&&curCue.trig===lastOtherT();
   if(curCue&&curCue.instant&&sameTrig&&!curCue.pinned){pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}   // ver1.49 即答の後に来たAIのカンペは次のカンペ欄へ
   if(curCue&&curCue.instant&&!sameTrig&&!curCue.pinned){pendCue=null;putCue(r,gen,final);return}     // ver1.51 相手がその後に話した内容へのカンペは、即答の読む時間を待たずに出す
+  if(force&&!sameTrig&&curCue&&curCue.need&&!curCue.pinned&&selfTalking()&&Date.now()-curCue.shownAt>HOLD_GRACE){pendCue={r,gen,final,trig:lastOtherT(),force:true};renderNext();return}   // ver1.57 読み上げ中は差し替えず、話し終えたら出す
   if(force&&!sameTrig&&!(curCue&&curCue.pinned)){pendCue=null;putCue(r,gen,final);return}            // ver1.49 相手の新しい質問への答えは待たせずに出す
   if(cueHeld()){pendCue={r,gen,final,trig:lastOtherT()};renderNext();return}
   pendCue=null;putCue(r,gen,final);
@@ -1746,7 +1748,16 @@ function cueInstr(kind){return `あなたはオンライン商談中の「自分
 ・専門の答えでは、根拠になる一次情報の名前を出してよい（Google検索セントラル、検索品質評価ガイドライン、Search Consoleの指標名、各社の公式ドキュメント）。ただし数字・仕様・料金・アルゴリズムの細部は、前提メモの想定問答にあるもの以外は言い切らず「最新の公式情報で確かめます」を添える
 ・前提メモに「未着」「未定」「未決」「保留」「未確定」と書かれている項目を、「届いている」「済み」「完了」「進めている」「決まった」と言い換えない。前提メモの記載を最優先し、会話でそれが覆っていなければ、書かれているとおりに答える
 ・自分側の状況（依頼を受け取ったか、着手したか、納品したか、決まったか）は、前提メモか会話に出てきたことだけを言う。出ていなければ断定せず、確認して折り返す言い方にする
-・「いえ」「はい」で相手の認識を否定・肯定するときは、その根拠が前提メモか会話にあるか確かめてから書く。根拠がなければ断定しない`}
+・「いえ」「はい」で相手の認識を否定・肯定するときは、その根拠が前提メモか会話にあるか確かめてから書く。根拠がなければ断定しない
+・答える前に、相手の発言が何を聞いているかを一つに絞る（はい／いいえか、どちらか、いつか、何をするか、確認・聞き返しか）。一言はその問いへの直接の答えにする。聞かれていない話（自分の提案の全体など）に広げない
+・相手が「それは◯◯の話ですよね」「◯◯のことですか」と聞き返したら、その範囲だけに答える。前の自分の発言を言い直すなら、短く正しく言い直す
+・相手が、こちらの案の前提を崩す事実（「残っていない」「やっていない」「使っていない」「それは無い」）を言ったら、同じ案をくり返さない。「承知しました」と受け止め、その事実に合う別の進め方を一言で出す。相手の今のやり方（前提メモと会話に出た道具・手順）に無いもの（例：使っていないソフトの機能）を前提にしない
+・相手が懸念（「それで本当に良くなるのか」「それだけで足りるのか」）を言ったら、流さずに受け止め、見極め方（何で確かめるか）を答える
+・相手が「今決めておきたい」「契約前に決めたい」と言ったら、「後で考えます」と先送りしない。前提メモの提案できることから具体案を1つ出し、「この形でいかがでしょう」と確かめる
+・「もし◯◯だったら（直すところが無かったら等）どうなるか」という仮定の質問に、成果物・範囲・金額を減らす（または増やす）約束をその場でしない。何が変わり何が変わらないかを答え、範囲と金額の変更は「持ち帰ってご提案します」
+・相手が話した相手側の困りごと（相手の管理画面・ダッシュボード・社内の仕組みなど）を、前提メモの提案の範囲に無いのに、こちらの成果物として約束しない
+・「こちらの記事・資料・サイトはご覧になりましたか」と聞かれたら、前提メモの【事前に拝見したもの】に書かれたとおりに答える。書かれていなければ、見たと言わず「まだ詳しくは拝見できていません」と正直に言い、いつ何を見るかを添える
+・提案の中身を改めて聞かれたら、前提メモの成果物を「1つ目〜、2つ目〜」と番号で短く並べる。抽象語（整理します、最適化します）だけで説明しない`}
 const EXPERT_INSTR=`あなたは会議中の「自分」の隣にいる専門家です。相手の直近の質問が専門知識（技術・制度・法律・業界の仕組み・やり方・用語・原因・比較）を問うものなら、自分がその場で落ち着いて答えられるように、答えの骨組みを渡します。次の行だけを、この順番と行頭のラベルで返してください。前置き・装飾・JSONは禁止。
 専門: 要 または 不要（専門知識の質問でなければ「専門: 不要」の1行だけを返して終える）
 確度: 高 または 中 または 低
@@ -1973,7 +1984,7 @@ function promoteExpert(){if(!exPend)return;const p=exPend;exPend=null;exCur={gen
 $("exNext").onclick=()=>promoteExpert();
 setInterval(()=>{                                            // 読む時間が過ぎたら、待たせていた次の表示に入れ替える
   if(curCue&&curCue.pinned&&Date.now()-curCue.pinAt>90000){curCue.pinned=false;renderNext()}
-  if(pendCue&&!cueHeld())promoteCue();
+  if(pendCue&&(!cueHeld()||(pendCue.force&&!selfTalking()&&!(curCue&&curCue.pinned))))promoteCue();   // ver1.57 相手の新しい質問へのカンペは、自分が話し終えたらすぐ出す
   if(exPend&&!exHeld())promoteExpert();
 },300);
 async function runExpert(target,manual,early){
