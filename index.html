@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-14d -->
+<!-- BUILD_TAG: 2026-12-15a -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.58 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.59 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -232,6 +232,16 @@ ul.chk label.done{opacity:.5;text-decoration:line-through}
 .qa summary::-webkit-details-marker,.memosec summary::-webkit-details-marker{display:none}
 .qa .a,.memosec .b{padding:0 12px 12px;font-size:calc(16px*var(--k));line-height:1.75;white-space:pre-wrap;word-break:break-word}
 .memosec details.warn>summary{background:#5b2320;color:#ffd9d4}
+/* ver1.59 会議の冒頭で自分から言うこと：カンペのすぐ下に開いて出す */
+.firstsay{border-left:4px solid var(--accent)}
+.firstsay>summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;font-size:calc(16px*var(--k));font-weight:700;line-height:1.5}
+.firstsay>summary::-webkit-details-marker{display:none}
+.firstsay>summary>span:first-child{flex:1;min-width:0}
+.firstsay>summary .tap{flex:none;font-size:12px;font-weight:400;color:var(--muted)}
+.firstsay>summary .tap::after{content:"開く"}
+.firstsay[open]>summary .tap::after{content:"言ったら閉じる"}
+.firstsay .b{padding-top:8px;font-size:calc(17px*var(--k));line-height:1.75;white-space:pre-wrap;word-break:break-word}
+.firstsay .b a{color:var(--accent);word-break:break-all}
 .recbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;margin-bottom:14px}
 .recbox>summary{cursor:pointer;padding:12px 0;font-size:15px;font-weight:700}
 body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.scriptmode #latestCard,body.scriptmode #keyCard,body.scriptmode #moneyCard,body.scriptmode #sumCard,body.scriptmode .logcard,body.scriptmode .card.mobile-only,body.scriptmode #btnDeep{display:none!important}
@@ -286,6 +296,11 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
       <ul class="hist-list" id="histTop"></ul>
       <details id="histMoreBox"><summary>もっと前のカンペ</summary><ul class="hist-list" id="histMore"></ul></details>
     </div>
+
+    <details class="card firstsay" id="firstCard" style="display:none" open>
+      <summary><span id="firstHead">最初に言うこと</span><span class="tap"></span></summary>
+      <div class="b" id="firstBody"></div>
+    </details>
 
     <div class="card alert" id="alertCard" style="display:none">
       <h2>注意</h2>
@@ -450,7 +465,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.58 / BUILD_TAG 2026-12-14d</div>
+  <div class="foot">mtg_cue ver1.59 / BUILD_TAG 2026-12-15a</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -497,7 +512,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-14d");
+console.log("BUILD_TAG: 2026-12-15a");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -689,10 +704,27 @@ function loadChecks(items){
 function saveChecks(){try{localStorage.setItem(chkStoreKey,JSON.stringify(chkState))}catch(_){}}
 function updChkCount(){const left=chkState.filter(x=>!x).length;$("chkCount").textContent=chkItems.length?`残り${left}件 / ${chkItems.length}件`:""}
 function uncheckedItems(){return chkItems.filter((_,i)=>!chkState[i])}
+/* ---- ver1.59 会議の冒頭で自分から言うこと（見出しに「最初に言う」「冒頭で」などがあるもの）：カンペのすぐ下に、最初から開いて出す ---- */
+const FIRST_RE=/(最初に|冒頭で)[^。]{0,8}(言う|伝え|切り出|話す|聞く|確かめ)/;
+let firstFold="",firstAuto="";                               // 閉じた内容・自動で閉じた内容（設定の保存などで描き直しても開き直さない）
+function renderFirst(list){
+  const t=list.map(x=>x.b).join("\n\n"),el=$("firstCard");
+  el.style.display=list.length?"":"none";
+  $("firstHead").textContent=list.length?list[0].h.replace(/。.*$/,""):"最初に言うこと";
+  $("firstBody").innerHTML=linkify(t||"（記載なし）");
+  el.open=!t||firstFold!==t;el.dataset.t=t;
+}
+$("firstCard").addEventListener("click",e=>{if(e.target.closest("summary"))firstFold=$("firstCard").open?$("firstCard").dataset.t:""});
+function foldFirst(){                                        // 専門の答えが出たら場所を空ける（1回だけ。開き直したら閉じない）
+  const el=$("firstCard"),t=el.dataset.t||"";
+  if(el.style.display==="none"||!el.open||firstAuto===t)return;
+  firstAuto=firstFold=t;el.open=false;
+}
 function renderScript(){
   const memo=($("memo").value||"").trim();
   const secs=(memo&&memo!==DEFAULT_MEMO.trim())?memoSections(memo):[];
-  const ck=secs.find(x=>/確認したい|聞きたい|聞くこと|確認すること/.test(x.h));
+  const first=secs.filter(x=>FIRST_RE.test(x.h)&&!/注意/.test(x.h));renderFirst(first);   // ver1.59
+  const ck=secs.find(x=>!first.includes(x)&&/確認したい|聞きたい|聞くこと|確認すること/.test(x.h));
   chkItems=ck?ck.b.split("\n").map(l=>l.trim().replace(/^(?:[0-9０-９]+[\.．、)）]|[・●○\-－]|[①-⑳])\s*/,"").trim()).filter(Boolean):[];
   chkState=loadChecks(chkItems);
   $("checkCard").style.display=chkItems.length?"":"none";
@@ -708,7 +740,7 @@ function renderScript(){
   $("qaCard").style.display=pairs.length?"":"none";
   $("qaList").innerHTML=pairs.map(p=>`<details><summary>${esc(p.q)}</summary><div class="a">${linkify(p.a||"（答えの記載なし）")}</div></details>`).join("");
   applyQaFilter();
-  const rest=secs.filter(x=>x!==ck&&!(x===qa&&pairs.length));
+  const rest=secs.filter(x=>x!==ck&&!first.includes(x)&&!(x===qa&&pairs.length));
   $("memoCard").style.display=rest.length?"":"none";
   refreshDocs(false);                                         // ver1.44
   $("memoSecs").innerHTML=rest.map(x=>`<details class="${CALL_WARN.test(x.h)?"warn":""}"${/注意/.test(x.h)?" open":""}><summary>${esc(x.h)}</summary><div class="b">${linkify(x.b||"（記載なし）")}</div></details>`).join("");
@@ -876,7 +908,7 @@ function renderCallSheet(){
   }
   if(last)parts.push({h:last.h,b:memo.slice(last.i).trim()});
   if(!parts.length)parts.push({h:"前提メモ",b:memo});
-  const score=x=>CALL_WARN.test(x.h)?0:(CALL_ASK.test(x.h)?1:2);
+  const score=x=>FIRST_RE.test(x.h)&&!/注意/.test(x.h)?-1:CALL_WARN.test(x.h)?0:(CALL_ASK.test(x.h)?1:2);
   parts.sort((a,b)=>score(a)-score(b));
   $("callBody").innerHTML=parts.map((x,i)=>{
     const cls=CALL_WARN.test(x.h)?"warn":(CALL_ASK.test(x.h)?"ask":"");
@@ -1154,7 +1186,8 @@ async function start0(){
   }
   if(staleSession&&entries.length)toast("前回は別の日の記録のため、新しい会議として始めます");
   warmCache();                                               // ver1.37 タブを選んでいる間に読み込みを済ませる
-  if(!resume){archiveSession();staleSession=false;minutesText="";recText="";entries=[];selfSpk=null;calChars={};calibrating=false;calDone=true;summaryPts=[];lastCueAt=0;lastInstant=null;cueDirty=false;lastNote=null;tags=[];jevLog=[];latLog=[];moneyLog=[];keyPins=[];renderMoney();renderKeys();lastOtherFinalAt=0;jevFails=0;jevOffThisSession=false;startedAt=Date.now();clearSession();resetUI();}
+  if(!resume){firstFold=firstAuto="";$("firstCard").open=true;   // ver1.59 新しい会議では「最初に言うこと」を開き直す
+    archiveSession();staleSession=false;minutesText="";recText="";entries=[];selfSpk=null;calChars={};calibrating=false;calDone=true;summaryPts=[];lastCueAt=0;lastInstant=null;cueDirty=false;lastNote=null;tags=[];jevLog=[];latLog=[];moneyLog=[];keyPins=[];renderMoney();renderKeys();lastOtherFinalAt=0;jevFails=0;jevOffThisSession=false;startedAt=Date.now();clearSession();resetUI();}
   else{calibrating=false;calDone=true;}
   try{
     if(cfg.mode==="pc"){
@@ -2010,7 +2043,7 @@ function parseExpertLines(txt){
     else if(m[1]==="理由"){if(v)r.points.push(v)}else if(m[1]==="例")r.example=v;else if(m[1]==="注意")r.limits=v;else if(m[1]==="逆質問")r.ask=v;}
   return r;
 }
-function renderExpert(r){
+function renderExpert(r){foldFirst();
   $("expertCard").style.display="";
   $("exTopic").textContent=r.topic||"";
   $("exAns").textContent=r.answer||"";
