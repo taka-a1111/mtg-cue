@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- BUILD_TAG: 2026-12-15a -->
+<!-- BUILD_TAG: 2026-12-18a -->
 <!-- SITE-ID: mtg-cue -->
-<!-- mtg_cue ver1.59 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
+<!-- mtg_cue ver1.60 / 会議カンペ（いつも文字起こししてカンペを出す＋台本・資料）Claude -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -60,6 +60,11 @@ input,select,textarea{font-family:inherit}
 .topsel{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;
   padding:5px 8px;font-size:13px;max-width:190px;font-family:inherit}
 .topsel.auto{border-color:#5a7ea8;color:var(--accent)}
+.autobar{display:none;align-items:center;gap:10px;padding:7px 14px;font-size:13px;line-height:1.4;background:rgba(90,126,168,.16);border-bottom:1px solid var(--line);color:var(--text);flex:none}
+.autobar.on{display:flex}
+.autobar .ab{flex:1;min-width:0}
+.autobar .ab small{color:var(--muted);margin-left:6px}
+.autobar button{flex:none;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
 .hlist{display:flex;flex-direction:column;gap:10px}
 .hitem{background:var(--panel);border-radius:12px;padding:12px 14px}
 .hitem .ht{font-size:15px;font-weight:700;margin-bottom:2px}
@@ -274,6 +279,8 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   <button class="gear" id="btnGear" aria-label="設定">⚙</button>
 </div>
 
+<div class="autobar" id="autoBar"><div class="ab" id="autoBarText"></div><button id="btnAutoRe">選び直す</button></div>
+
 <div class="wrap">
   <div class="col left">
 
@@ -465,7 +472,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
   </div>
   <div class="f"><label>接続ログ（不具合報告用）</label><pre id="dbgBox" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)"></pre></div>
   <div class="btns"><button id="btnClose">閉じる</button><button class="save" id="btnSave">保存する</button></div>
-  <div class="foot">mtg_cue ver1.59 / BUILD_TAG 2026-12-15a</div>
+  <div class="foot">mtg_cue ver1.60 / BUILD_TAG 2026-12-18a</div>
 </div></div>
 
 <!-- 履歴 -->
@@ -512,7 +519,7 @@ body.scriptmode #note,body.scriptmode #alertCard,body.scriptmode #deepCard,body.
 <div class="toast" id="toast"></div>
 
 <script>
-console.log("BUILD_TAG: 2026-12-15a");
+console.log("BUILD_TAG: 2026-12-18a");
 /* ================= 設定 ================= */
 const DEFAULT_MEMO =
 `相手：（会社名・担当者名・立場）
@@ -579,7 +586,7 @@ function renderCases(list){
 }
 $("topCase").onchange=e=>{
   const c=caseList.find(x=>x.key===e.target.value);
-  autoPickDone=true;                       // 手で選んだら以後の自動切替はしない
+  autoPickDone=true;manualPick=true;hideAutoBar();   // 手で選んだら以後の自動切替はしない（ver1.60 開いたとき・画面復帰の自動選択もしない）
   if(c){applyCase(c,"手動");toast(`前提メモ：${c.name}`)}
   else $("topCase").classList.remove("auto");
 };
@@ -932,6 +939,7 @@ $("btnCaseLoad").onclick=async()=>{
   if($("caseSel").value!==key&&caseList.some(x=>x.key===key))$("caseSel").value=key;
   const c=caseList.find(x=>x.key===key)||old;
   if(!applyCase(c,"手動")){toast("案件が見つかりません");return}
+  manualPick=true;hideAutoBar();
   if(ok!==true)memoFailToast(false,false);
   else if(oldMemo!==null&&(c.memo||"")!==oldMemo)memoUpdatedToast(c);
   else toast("前提メモを読み込みました");
@@ -953,6 +961,79 @@ $("btnCaseSave").onclick=async()=>{
     $("caseHint").textContent=`保存しました：${name}`;
   }catch(e){toast("案件の保存に失敗: "+String(e.message||e).slice(0,60))}
 };
+/* ---- ver1.60 画面を開いたとき（と画面に戻ったとき）に、今日の会議から案件を自動で選ぶ ----
+   GAS ver2.3 の action=today（今日の予定の一覧）で照合する。GASが古い版（today が無い）なら action=next（前後60分）を使う */
+let manualPick=false, openPickAt=0, todayCache=null, restoredAt=0;
+function hideAutoBar(){$("autoBar").classList.remove("on")}
+function showAutoBar(c,ev){
+  $("autoBarText").innerHTML=`自動で選びました：${esc(c.name||c.key)}${ev?`<small>（予定 ${esc(ev)}）</small>`:""}`;
+  $("autoBar").classList.add("on");
+}
+$("btnAutoRe").onclick=()=>{const t=$("topCase");t.focus();try{t.showPicker&&t.showPicker()}catch(_){}toast("上の案件の欄から選び直してください")};
+function caseWords(c){
+  return [...new Set(String(c.match||c.name||"").split(/[,、，\s]+/).map(w=>w.trim().toLowerCase()).filter(w=>w.length>=2&&!/^_+none_+$/.test(w)))];
+}
+function scoreEvent(ev){                                     // 予定1件と案件を照らし、いちばん合う案件を返す（割れたら返さない）
+  const hay=[ev.title,ev.desc,ev.location,(ev.guests||[]).join(" ")].join(" ").toLowerCase();
+  const sc=caseList.filter(c=>c.key&&!String(c.key).startsWith("_")).map(c=>{
+    const nm=String(c.name||"").trim().toLowerCase();
+    let n=(nm.length>=2&&hay.indexOf(nm)>=0)?3:0;           // B列の案件名がそのまま入っていれば強く見る
+    for(const w of caseWords(c))if(hay.indexOf(w)>=0)n++;
+    return {c,n};
+  }).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
+  if(!sc.length)return {hit:false};
+  if(sc[1]&&sc[1].n===sc[0].n)return {hit:true,tie:true};
+  return {hit:true,c:sc[0].c};
+}
+function hhmm(ms){const d=new Date(ms);return `${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`}
+function pickFromEvents(events,now){
+  const list=(events||[]).filter(e=>!e.allDay&&e.start&&(e.end||e.start)>=now-10*60000)   // 終わった会議（10分より前）と終日の予定は外す
+    .sort((a,b)=>Math.abs(a.start-now)-Math.abs(b.start-now));
+  for(const ev of list){                                     // 開始が今にいちばん近い会議から順に見る
+    const m=scoreEvent(ev);
+    if(!m.hit)continue;                                      // 案件に関係のない予定（家族など）は飛ばす
+    if(m.tie)return {reason:"複数の案件に当てはまる予定："+ev.title};
+    return {c:m.c,event:hhmm(ev.start)+" "+String(ev.title||"").slice(0,40)};
+  }
+  return {reason:list.length?"今日の予定に合う案件がありません":"今日はこれからの予定がありません"};
+}
+async function calendarPick(){
+  const now=Date.now();
+  if(!todayCache||now-todayCache.at>5*60000||new Date(todayCache.at).toDateString()!==new Date(now).toDateString()){
+    const d=await gasGet("today");
+    if(Array.isArray(d.events))todayCache={at:now,events:d.events};
+    else{                                                    // GASが ver2.2 のまま：前後60分の予定で選ぶ
+      const n=await gasGet("next");
+      if(!n.case)return {reason:n.reason||"一致なし"};
+      const c=caseList.find(x=>x.key===n.case.key)||n.case;
+      return {c,event:n.event||""};
+    }
+  }
+  return pickFromEvents(todayCache.events,now);
+}
+async function openAutoPick(how){
+  if(manualPick||running||starting)return;
+  if(how==="開いたとき"&&restoredAt&&Date.now()-restoredAt<2*3600*1000){logd("openpick skip","続きの会議の記録あり");return}
+  if($("topCase").value&&$("memo").value!==loadedMemo){logd("openpick skip","手で書き換えた前提メモあり");return}
+  if(!cfg.gasUrl)return;
+  if(casesInflight)await casesInflight;
+  if(!caseList.length)return;
+  let r;try{r=await calendarPick()}catch(e){logd("openpick error",String(e.message||e));return}
+  if(manualPick||running||starting)return;                  // 調べている間に手で選んだ・会議が始まった
+  openPickAt=Date.now();
+  if(!r.c){logd("openpick",how,r.reason||"");return}         // 合う案件がなければ今までどおり手で選ぶ
+  const c=caseList.find(x=>x.key===r.c.key)||r.c;
+  if($("topCase").value!==c.key){applyCase(c,"カレンダー："+r.event);toast(`自動で選びました：${c.name||c.key}`)}
+  else $("topCase").classList.add("auto");
+  showAutoBar(c,r.event);
+  logd("openpick",how,c.key,r.event);
+}
+async function openRefresh(){                                // 開いたときに案件の一覧を最新にしてから選ぶ。失敗したら1回だけやり直す
+  let ok=await fetchCases(true);
+  if(ok!==true){await new Promise(res=>setTimeout(res,4000));ok=await fetchCases(true)}
+  if(ok!==true){toast("案件の一覧を最新にできませんでした。⚙の「一覧を更新」で読み直せます");return}
+  await openAutoPick("開いたとき");
+}
 let autoPickDone=false, autoPickUntil=0;
 // 相手の発言に案件の照合キーワードが出てきたら、その案件に切り替える（電話など予定がない場合の受け皿）
 function pickCaseFromTranscript(){
@@ -976,6 +1057,7 @@ function pickCaseFromTranscript(){
 async function autoPickCase(){
   autoPickDone=false;autoPickUntil=Date.now()+120000;      // 開始から2分間は会話からの判定を受け付ける
   if(curAuto!=="on")return;
+  if(manualPick){autoPickDone=true;return}                  // ver1.60 手で選び直した案件は開始時に上書きしない
   if(!caseList.length)await fetchCases(true);               // ver1.31 案件が空なら先に読み込む
   if(casesToday&&casesToday.key&&casesToday.date===todayStr()){   // ver1.31 今日の会議が書いてあればそれを使う
     const c=caseList.find(x=>x.key===casesToday.key);
@@ -985,7 +1067,7 @@ async function autoPickCase(){
   if(!cfg.gasUrl)return;                                    // カレンダー照合だけはGASが必要
   try{
     const d=await gasGet("next");
-    if(d.case){ autoPickDone=true;applyCase(d.case,d.event?("カレンダー："+d.event):"カレンダー");
+    if(d.case){ autoPickDone=true;applyCase(d.case,d.event?("カレンダー："+d.event):"カレンダー");showAutoBar(d.case,d.event||"");
       toast(`前提メモを自動で読み込みました：${d.case.name}`);logd("autocase",d.case.name,d.event||""); }
     else logd("autocase","カレンダー一致なし（会話から判定します）",d.reason||"");
   }catch(e){ logd("autocase error",String(e.message||e)); }
@@ -1157,7 +1239,7 @@ function restoreSession(){
   cueHist=Array.isArray(d.cueHist)?d.cueHist:[];renderHist();   // ver1.58
   $("clock").textContent=(()=>{const x=Math.floor((d.elapsed||0)/1000);return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0")})();
   $("btnMin").disabled=false;
-  const when=new Date(d.savedAt);
+  const when=new Date(d.savedAt);restoredAt=d.savedAt||0;
   staleSession=isStale(d.savedAt);                           // ver1.31 日付が変わっていたら続きにしない
   setStatus(staleSession
     ? `${when.getMonth()+1}月${when.getDate()}日の記録が残っています。「開始」で新しい会議として始めます（前回分は履歴に残ります）。`
@@ -2297,7 +2379,7 @@ $("btnRecMake").onclick=()=>{
 restoreSession();
 loadedMemo=$("memo").value;                                  // ver1.42 手で書き換えたかの判定用
 renderScript();                                              // ver1.43 台本を出す
-fetchCases(true);                                            // ver1.31 起動時に案件マスタを黙って読み込む
+openRefresh();                                               // ver1.60 起動時に案件の一覧を最新にし、今日の会議から案件を自動で選ぶ
 
 /* ================= PWA ================= */
 if("serviceWorker" in navigator)window.addEventListener("load",()=>{
@@ -2326,8 +2408,8 @@ document.addEventListener("visibilitychange",async()=>{if(document.visibilitySta
 document.addEventListener("visibilitychange",()=>{           // ver1.42 画面に戻ったら、会議中でなければ裏で前提メモを読み直す
   if(document.visibilityState!=="visible"||running||starting)return;
   if(Date.now()-memoCheckAt<15000)return;
-  if(!curCaseKey()){fetchCases(true);return}
-  syncCaseMemo("画面復帰",{bg:true});
+  const p=curCaseKey()?syncCaseMemo("画面復帰",{bg:true}):fetchCases(true);
+  if(Date.now()-openPickAt>5*60000)p.then(()=>openAutoPick("画面復帰")).catch(()=>{});   // ver1.60 画面に戻ったときも、手で選んでいなければ近い会議の案件を選ぶ
 });
 </script>
 </body>
